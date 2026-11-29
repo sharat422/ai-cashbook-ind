@@ -374,6 +374,9 @@ def set_credit_limit(
 # --- Ledger sub-resource -------------------------------------------------
 PAYMENT_METHODS = ("cash", "upi", "bank", "card", "cheque", "credit", "other")
 _UTR_RE = re.compile(r"^\d{12}$")  # a UPI payment's UTR (UPI reference number) is 12 digits
+# The app's own payment-request reference (upi.makePaymentRef: "SCB" + 6): the request's,
+# never the payment's, so it can't match a bank line. Older apps saved it as the UTR.
+REQUEST_REF_RE = re.compile(r"^SCB[0-9A-Z]{6}$", re.IGNORECASE)
 
 
 def _validate_payment(
@@ -388,6 +391,9 @@ def _validate_payment(
         reference = reference.replace(" ", "")
     if method is not None and method not in PAYMENT_METHODS:
         raise HTTPException(422, "Unknown payment method.")
+    if reference is not None and REQUEST_REF_RE.match(reference):
+        raise HTTPException(422, "That's the payment request's own reference, not the payment's. Enter the "
+                                 "12-digit UTR from the retailer's UPI app.")
     if reference is not None and len(reference) > 40:
         raise HTTPException(422, "Reference must not exceed 40 characters.")
     if entry_type == "payment" and method == "upi":
@@ -893,14 +899,18 @@ def add_missing_utr(
     business: Business = Depends(require(ENTRY_EDIT)),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Add the UTR to a UPI payment an old app saved without one."""
+    """Add the UTR to a UPI payment an old app saved without one, or with the
+    payment request's own SCB… reference in its place (scripts/flag_request_refs.py)."""
     _owned_customer(db, business, customer_id)
     entry = db.get(LedgerEntry, entry_id)
-    if entry is None or entry.customer_id != customer_id or not entry.utr_missing:
+    fake = bool(entry and entry.reference_number and REQUEST_REF_RE.match(entry.reference_number))
+    if entry is None or entry.customer_id != customer_id or not (entry.utr_missing or fake):
         raise HTTPException(404, "No UPI payment without a UTR here.")
     _, reference = _validate_payment("payment", "upi", body.utr)
     utr_hash = blind_index(reference.upper())
     _refuse_duplicate_utr(db, business, utr_hash)
+    # The fake reference's own index row goes with it (it was never a payment's UTR).
+    db.query(PaymentUtr).filter(PaymentUtr.ledger_entry_id == entry.id).delete()
     entry.reference_number, entry.utr_missing = reference, None
     db.add(PaymentUtr(business_id=business.id, utr_hash=utr_hash, ledger_entry_id=entry.id))
     try:

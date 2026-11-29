@@ -14,12 +14,12 @@ import {
 import {usePermissions} from '@features/auth/hooks';
 import {PERMISSIONS} from '@features/auth/rbac';
 import {useCollectionSettingsStore} from '@features/collections/store/collectionSettings.store';
+import {ReceivePaymentSheet, type ReceivePaymentInput} from '@features/customers/presentation/components/ReceivePaymentSheet';
 import {useLedgerMutations} from '@features/customers/presentation/hooks';
 import {useT} from '@/i18n';
 import type {AppScreenProps} from '@navigation/types';
 import {useAuthStore} from '@store/auth.store';
 import {formatINR} from '@utils/currency';
-import {todayIST} from '@utils/date';
 
 export function RequestPaymentScreen({
   navigation,
@@ -102,20 +102,21 @@ export function RequestPaymentScreen({
     }
   };
 
+  // Mark received: the retailer's real UTR, in the normal Receive payment sheet (the
+  // request's own SCB… reference is never the payment's: it can't match the bank).
+  const [receiving, setReceiving] = useState(false);
   const onMarkReceived = () => {
     if (Number.isNaN(amount) || amount <= 0) {
       return Alert.alert(t('request.enterAmountFirst'));
     }
+    setReceiving(true);
+  };
+  const onReceived = (input: ReceivePaymentInput) =>
     receivePayment.mutate(
-      {
-        amount,
-        date: todayIST(),
-        paymentMethod: 'upi',
-        referenceNumber: ref,
-        notes: 'UPI collection request',
-      },
+      {...input, notes: input.notes || 'UPI collection request'},
       {
         onSuccess: () => {
+          setReceiving(false);
           Alert.alert(
             t('request.recordedTitle'),
             t('request.recordedMsg', {
@@ -132,7 +133,6 @@ export function RequestPaymentScreen({
           ),
       },
     );
-  };
 
   return (
     <Screen>
@@ -226,6 +226,15 @@ export function RequestPaymentScreen({
           </>
         )}
       </View>
+      <ReceivePaymentSheet
+        visible={receiving}
+        outstanding={customer.outstandingAmount}
+        submitting={receivePayment.isPending}
+        onClose={() => setReceiving(false)}
+        onSubmit={onReceived}
+        customerId={customer.id}
+        initialAmount={amount}
+      />
     </Screen>
   );
 }

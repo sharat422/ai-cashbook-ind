@@ -11,6 +11,7 @@ import {useCollectionSettingsStore} from '@features/collections/store/collection
 import {useAuthStore} from '@store/auth.store';
 import {RequestPaymentScreen} from './RequestPaymentScreen';
 
+jest.setTimeout(60_000); // the first render loads the screen's modules
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({children}: {children: React.ReactNode}) => children,
 }));
@@ -18,8 +19,13 @@ jest.mock('react-native-qrcode-svg', () => 'QRCode');
 jest.mock('react-native-image-picker', () => ({launchCamera: jest.fn(), launchImageLibrary: jest.fn()}));
 const mockServer = jest.fn();
 jest.mock('@api/auth.api', () => ({getMyBusiness: () => mockServer()}));
+const mockMutate = jest.fn();
 jest.mock('@features/customers/presentation/hooks', () => ({
-  useLedgerMutations: () => ({receivePayment: {mutate: jest.fn(), isPending: false}}),
+  useLedgerMutations: () => ({receivePayment: {mutate: (...a: unknown[]) => mockMutate(...a), isPending: false}}),
+}));
+const mockSheet = jest.fn();
+jest.mock('@features/customers/presentation/components/ReceivePaymentSheet', () => ({
+  ReceivePaymentSheet: (p: object) => { mockSheet(p); return null; },
 }));
 
 const customer = {id: 'c1', fullName: 'Ramesh', mobile: '9876543210', outstandingAmount: 1500};
@@ -93,5 +99,22 @@ test('none anywhere: no QR; staff are told to ask the owner, the owner gets the 
   act(() => r.unmount());
   ({r} = await render('owner', {upiId: null}));
   expect(JSON.stringify(r.toJSON())).toContain('Set UPI ID in Settings');
+  act(() => r.unmount());
+});
+
+test("Mark received asks for the retailer's UTR (the normal payment sheet), never saves the request's SCB ref", async () => {
+  mockMutate.mockClear();
+  mockSheet.mockClear();
+  const {r} = await render('staff', {upiId: 'shop@okhdfcbank'});
+  const last = () => mockSheet.mock.calls[mockSheet.mock.calls.length - 1][0];
+  expect(last().visible).toBe(false);
+  const mark = r.root.findAll(n => n.props.title === '✓ Mark as received' && n.props.onPress)[0];
+  await act(async () => mark.props.onPress());
+  expect(mockMutate).not.toHaveBeenCalled(); // nothing saved yet
+  expect(last()).toMatchObject({visible: true, initialAmount: 1500, customerId: 'c1'});
+  await act(async () => last().onSubmit({amount: 1500, date: '2026-11-29', paymentMethod: 'upi', referenceNumber: '412300001234'}));
+  expect(mockMutate.mock.calls[0][0]).toEqual({amount: 1500, date: '2026-11-29', paymentMethod: 'upi',
+    referenceNumber: '412300001234', notes: 'UPI collection request'});
+  expect(JSON.stringify(mockMutate.mock.calls)).not.toMatch(/SCB/);
   act(() => r.unmount());
 });
