@@ -1,4 +1,7 @@
 import React, {useEffect} from 'react';
+import {usePermissions} from '@features/auth/hooks';
+import {PERMISSIONS} from '@features/auth/rbac';
+import type {AppScreenProps} from '@navigation/types';
 import {FlatList, Pressable, View} from 'react-native';
 
 import {EmptyState, Screen, Text} from '@components/ui';
@@ -26,8 +29,9 @@ function NotificationRow({item}: {item: AppNotification}): React.JSX.Element {
 }
 
 /** In-app notification inbox (the default delivery channel). */
-export function NotificationsScreen(): React.JSX.Element {
+export function NotificationsScreen({navigation}: Partial<AppScreenProps<'Notifications'>> = {}): React.JSX.Element {
   const t = useT();
+  const canSet = usePermissions().can(PERMISSIONS.SETTINGS_MANAGE);
   const notifications = useInboxStore(state => state.notifications);
   const markAllRead = useInboxStore(state => state.markAllRead);
   const clear = useInboxStore(state => state.clear);
@@ -42,6 +46,12 @@ export function NotificationsScreen(): React.JSX.Element {
       <View className="flex-1 py-8">
         <View className="mb-4 flex-row items-center justify-between">
           <Text variant="title">{t('notifications.title')}</Text>
+          {canSet && navigation ? (
+            <Pressable testID="open-notif-prefs" accessibilityLabel={t('notifPrefs.title')}
+              onPress={() => navigation.navigate('NotificationPrefs')}>
+              <Text className="text-lg">⚙️</Text>
+            </Pressable>
+          ) : null}
           {notifications.length > 0 ? (
             <Pressable onPress={clear}>
               <Text className="text-sm font-semibold text-danger">

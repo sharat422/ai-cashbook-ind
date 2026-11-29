@@ -4,7 +4,8 @@ import {createJSONStorage, persist} from 'zustand/middleware';
 
 import type {AppNotification, NotificationPayload} from './types';
 
-const MAX_NOTIFICATIONS = 50;
+/** Kept on the phone (the inbox list is virtualised); older ones go first. */
+const MAX_NOTIFICATIONS = 1000;
 
 interface InboxState {
   notifications: AppNotification[];

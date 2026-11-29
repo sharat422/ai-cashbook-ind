@@ -996,6 +996,50 @@ class SchemeApplication(Base):
     value: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # discount + free goods at rate
 
 
+class PushToken(Base):
+    """A phone's push token (FCM) for the person signed in on it (app/push.py)."""
+
+    __tablename__ = "push_tokens"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    token: Mapped[str] = mapped_column(Text, unique=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(String(10))  # android | ios
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+    last_seen_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+
+
+class NotificationPref(Base):
+    """A person's notification preferences (app/alerts.py): per type, which
+    channels; and the daily summary's hour (IST)."""
+
+    __tablename__ = "notification_prefs"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    types: Mapped[str] = mapped_column(Text, default="{}")  # JSON {type: {push, whatsapp, in_app}}
+    daily_summary_hour: Mapped[int] = mapped_column(Integer, default=20)
+    updated_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+
+class UserNotification(Base):
+    """A notification the server raised for someone: what, and on which channels
+    it went. The in-app ones are the feed the phone pulls into its inbox."""
+
+    __tablename__ = "user_notifications"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(30))  # alerts.TYPES
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    params: Mapped[str] = mapped_column(Text, default="{}")
+    in_app: Mapped[bool] = mapped_column(Boolean, default=True)
+    channels: Mapped[str] = mapped_column(String(40), default="")  # where it went
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso, index=True)
+
+
 class ReminderRule(Base):
     """The owner's rules for payment reminders (app/reminders.py): who gets chased
     and when, and whether the automatic ones are sent. One per business."""

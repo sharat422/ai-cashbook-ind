@@ -39,6 +39,8 @@ def test_restore_summary_zero_for_fresh_business(user, client):
         "expenses": 0,
         "customers": 0,
         "ledger_entries": 0,
+        "stock_items": 0,
+        "beats": 0,
         "transactions": 0,
         "total": 0,
     }
@@ -95,3 +97,35 @@ def test_restore_summary_is_business_scoped(make_user, client):
 def test_restore_summary_requires_auth(client):
     r = client.get("/api/v1/restore/summary")
     assert r.status_code in (401, 403)
+
+
+def test_the_whole_khata_at_once_is_each_customers_own_ledger(make_user, client):
+    """The offline copy's ledger: for every customer exactly what their own ledger
+    screen gets (a payment with the bill it paid), in one call."""
+    from helpers import add_customer, add_ledger
+    u = make_user()
+    a = add_customer(client, u.headers, full_name="Gupta")["id"]
+    b = add_customer(client, u.headers, full_name="Ravi")["id"]
+    add_ledger(client, u.headers, a, type="credit", amount=1000, date=today_iso(), client_id="a1")
+    add_ledger(client, u.headers, a, type="payment", amount=400, date=today_iso(), client_id="a2",
+               payment_method="cash")
+    add_ledger(client, u.headers, b, type="credit", amount=250, date=today_iso(), client_id="b1")
+    r = client.get("/api/v1/restore/ledger", headers=u.headers)
+    assert r.status_code == 200, r.text
+    ledgers = r.json()["ledgers"]
+    for cid in (a, b):
+        assert ledgers[cid] == client.get(f"/api/v1/customers/{cid}/ledger", headers=u.headers).json()
+    assert sum(len(v) for v in ledgers.values()) == client.get(
+        "/api/v1/restore/summary", headers=u.headers).json()["ledger_entries"] == 3
+    other = make_user()
+    assert client.get("/api/v1/restore/ledger", headers=other.headers).json() == {"ledgers": {}}
+
+
+def test_the_summary_counts_stock_items_and_beats_too(make_user, client):
+    u = make_user()
+    client.post("/api/v1/items", headers=u.headers, json={"name": "Soap", "unit": "pcs", "sale_price": 10,
+                                                         "track_stock": True, "stock_qty": 5})
+    client.post("/api/v1/items", headers=u.headers, json={"name": "Delivery", "type": "service", "sale_price": 50})
+    client.post("/api/v1/beats", headers=u.headers, json={"name": "North", "weekdays": [0]})
+    body = client.get("/api/v1/restore/summary", headers=u.headers).json()
+    assert (body["stock_items"], body["beats"]) == (1, 1)

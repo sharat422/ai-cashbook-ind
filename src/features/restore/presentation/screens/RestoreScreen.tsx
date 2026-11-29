@@ -4,14 +4,14 @@ import {ActivityIndicator, View} from 'react-native';
 
 import {Button, Screen, Text} from '@components/ui';
 import {restoreRemote} from '@features/restore/data/restore.remote';
-import type {RestoreProgress, RestoreSummary} from '@features/restore/domain/entities';
+import type {RestoreCheckRow, RestoreProgress, RestoreSummary} from '@features/restore/domain/entities';
 import {runRestore} from '@features/restore/domain/runRestore';
 import {useRestoreStore} from '@features/restore/store/restore.store';
 import {useT} from '@/i18n';
 import {colors} from '@theme/colors';
 import {useAuthStore} from '@store/auth.store';
 
-type Phase = 'checking' | 'confirm' | 'restoring' | 'checkError' | 'restoreError';
+type Phase = 'checking' | 'confirm' | 'restoring' | 'done' | 'checkError' | 'restoreError';
 
 /**
  * Explicit "restore your data" step shown once per account on a fresh device.
@@ -28,6 +28,7 @@ export function RestoreScreen({onDone}: {onDone: () => void}): React.JSX.Element
   const [phase, setPhase] = useState<Phase>('checking');
   const [summary, setSummary] = useState<RestoreSummary | null>(null);
   const [progress, setProgress] = useState<RestoreProgress | null>(null);
+  const [check, setCheck] = useState<RestoreCheckRow[]>([]);
 
   const finish = useCallback(
     (decision: 'restored' | 'skipped') => {
@@ -37,7 +38,7 @@ export function RestoreScreen({onDone}: {onDone: () => void}): React.JSX.Element
     [businessId, markDecided, onDone],
   );
 
-  const check = useCallback(async () => {
+  const checkCloud = useCallback(async () => {
     setPhase('checking');
     try {
       const result = await restoreRemote.getSummary();
@@ -51,15 +52,15 @@ export function RestoreScreen({onDone}: {onDone: () => void}): React.JSX.Element
   }, [finish]);
 
   useEffect(() => {
-    void check();
-  }, [check]);
+    void checkCloud();
+  }, [checkCloud]);
 
   const startRestore = async () => {
     setPhase('restoring');
     setProgress({completed: 0, total: 1, labelKey: 'restore.stepIncome'});
     try {
-      await runRestore({queryClient, onProgress: setProgress});
-      finish('restored');
+      setCheck(await runRestore({queryClient, onProgress: setProgress}));
+      setPhase('done');
     } catch {
       setPhase('restoreError');
     }
@@ -90,7 +91,7 @@ export function RestoreScreen({onDone}: {onDone: () => void}): React.JSX.Element
             {t('restore.checkErrorMsg')}
           </Text>
           <View className="mt-4 w-full" style={{gap: 8}}>
-            <Button title={t('common.retry')} onPress={() => void check()} />
+            <Button title={t('common.retry')} onPress={() => void checkCloud()} />
             <Button
               title={t('restore.continueAnyway')}
               variant="ghost"
@@ -121,6 +122,38 @@ export function RestoreScreen({onDone}: {onDone: () => void}): React.JSX.Element
           <Text variant="caption">
             {progress ? t(progress.labelKey) : ''} · {pct}%
           </Text>
+        </View>
+      </Screen>
+    );
+  }
+
+  // --- Done: the server's counts against the phone's ------------------------
+  if (phase === 'done') {
+    const short = check.some(r => r.server >= 0 && r.phone < r.server);
+    return (
+      <Screen>
+        <View className="flex-1 justify-center px-6" style={{gap: 12}}>
+          <Text className="text-center text-5xl">{short ? '⚠️' : '✅'}</Text>
+          <Text variant="title" className="text-center">{t(short ? 'restore.checkShort' : 'restore.checkAllGood')}</Text>
+          <Text variant="subtitle" className="text-center">{t('restore.checkSubtitle')}</Text>
+          <View testID="restore-check" className="mt-2 rounded-2xl border border-border bg-white p-4" style={{gap: 8}}>
+            <View className="flex-row">
+              <Text variant="caption" className="flex-1"> </Text>
+              <Text variant="caption" className="w-20 text-right">{t('restore.colServer')}</Text>
+              <Text variant="caption" className="w-20 text-right">{t('restore.colPhone')}</Text>
+            </View>
+            {check.map(r => (
+              <View key={r.labelKey} testID={`restore-row-${r.labelKey}`} className="flex-row items-center">
+                <Text className="flex-1 text-sm">{r.server >= 0 && r.phone < r.server ? '⚠️ ' : '✓ '}{t(r.labelKey)}</Text>
+                <Text className="w-20 text-right text-sm">{r.server >= 0 ? r.server : '—'}</Text>
+                <Text className="w-20 text-right text-sm font-semibold">{r.phone}</Text>
+              </View>
+            ))}
+          </View>
+          <View className="mt-2" style={{gap: 8}}>
+            {short ? <Button title={t('common.retry')} variant="secondary" onPress={() => void startRestore()} /> : null}
+            <Button testID="restore-continue" title={t('restore.continue')} onPress={() => finish('restored')} />
+          </View>
         </View>
       </Screen>
     );

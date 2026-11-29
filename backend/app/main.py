@@ -21,6 +21,7 @@ from .monitoring import (
 )
 from .routers import (
     account,
+    alerts,
     reminders,
     sync_queue,
     ai_routes,
@@ -174,6 +175,7 @@ for module in (
     imports,
     sync_queue,
     reminders,
+    alerts,
 ):
     app.include_router(module.router, prefix=API_PREFIX)
 # Retailer statement links (/s/<token>): opened in a browser without the app.

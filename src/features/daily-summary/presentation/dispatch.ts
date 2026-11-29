@@ -5,7 +5,7 @@ import {
 } from '@features/daily-summary/domain/format';
 import {useSummarySettingsStore} from '@features/daily-summary/presentation/store/summarySettings.store';
 import {notificationService} from '@/services/notifications';
-import {todayIST, toISODate} from '@utils/date';
+import {todayIST} from '@utils/date';
 
 /**
  * Generate today's summary and deliver it through every available channel
@@ -21,22 +21,4 @@ export async function sendDailySummaryNow(): Promise<string[]> {
   });
   useSummarySettingsStore.getState().setLastSentDate(date);
   return delivered;
-}
-
-/** True when the summary is enabled, not yet sent today, and past its time. */
-export function isSummaryDue(now: Date = new Date()): boolean {
-  const {enabled, hour, minute, lastSentDate} =
-    useSummarySettingsStore.getState();
-  if (!enabled) return false;
-  if (lastSentDate === toISODate(now)) return false;
-  const dueMinutes = hour * 60 + minute;
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  return nowMinutes >= dueMinutes;
-}
-
-/** Fire the summary if it's due — safe to call repeatedly. */
-export async function maybeSendDailySummary(): Promise<void> {
-  if (isSummaryDue()) {
-    await sendDailySummaryNow();
-  }
 }

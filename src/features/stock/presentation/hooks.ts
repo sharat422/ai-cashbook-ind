@@ -1,4 +1,5 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {snapshotted} from '@features/restore/store/offlineSnapshot.store';
 import {Alert} from 'react-native';
 
 import {NetworkError} from '@api/client';
@@ -30,7 +31,8 @@ export async function saveCount(i: CountInput) {
 export const makeStockClientId = (): string =>
   `stock_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
-export const useStockLevels = () => useQuery<{items: StockItem[]; vans: Van[]}>({queryKey: [STOCK_KEY, 'levels'], queryFn: stockRemote.levels});
+export const useStockLevels = () => useQuery<{items: StockItem[]; vans: Van[]}>({queryKey: [STOCK_KEY, 'levels'],
+  queryFn: () => snapshotted('stock:levels', stockRemote.levels)});
 
 /** A van's stock. Your own van is kept on the phone, so it can be billed from
  *  with no signal (the server re-checks the stock when the bill syncs). */

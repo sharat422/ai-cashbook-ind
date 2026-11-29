@@ -340,6 +340,7 @@ export function SettingsScreen({
           title={t('settings.preferences')}
           rows={[
             {title: t('settings.notifications'), onPress: () => navigation.navigate('Notifications')},
+            canManageSettings && {title: t('notifPrefs.title'), onPress: () => navigation.navigate('NotificationPrefs')},
           ]}>
           <View className="rounded-2xl border border-border bg-white p-4">
             <Text className="mb-2 text-base font-semibold text-slate-900">

@@ -124,6 +124,7 @@ const GROUPS: Record<string, string[]> = {
     'features/diagnostics/presentation/screens/DiagnosticsScreen.tsx',
     'features/legal/presentation/screens/LegalDocScreen.tsx',
     'features/notifications/presentation/screens/NotificationsScreen.tsx',
+    'features/notifications/presentation/screens/NotificationPrefsScreen.tsx',
     'features/recurring/presentation/screens/RecurringFormScreen.tsx',
     'features/recurring/presentation/screens/RecurringListScreen.tsx',
     'features/restore/presentation/screens/RestoreScreen.tsx',

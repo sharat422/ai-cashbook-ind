@@ -40,6 +40,7 @@ export type AppStackParamList = {
   BusinessEdit: undefined;
   Vans: undefined;
   ReminderRules: undefined;
+  NotificationPrefs: undefined;
   DeleteAccount: undefined;
   YourData: undefined;
   SyncStatus: undefined;

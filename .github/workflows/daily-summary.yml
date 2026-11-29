@@ -1,0 +1,33 @@
+name: Daily summary
+
+# Sends each owner their daily summary from the hour they chose (in the app:
+# Daily summary / Notifications), on their channels: push, WhatsApp, in-app
+# (backend/app/alerts.py, run_daily). Once a day each; a missed hour catches up
+# at the next run the same day, so hourly runs send nothing twice.
+#
+# Needs repository secrets CRON_SECRET_STAGING / CRON_SECRET_PROD equal to the
+# backend's CRON_SECRET on each service (the same ones as statement-schedules.yml).
+# Without them the step is skipped.
+on:
+  schedule:
+    - cron: '7 1-18 * * *'   # hourly, 6:37 a.m. to 11:37 p.m. IST
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Staging
+        env:
+          SECRET: ${{ secrets.CRON_SECRET_STAGING }}
+        if: env.SECRET != ''
+        run: |
+          curl -fsS --max-time 120 -X POST -H "X-Cron-Secret: $SECRET" \
+            https://smart-cashbook-api.onrender.com/api/v1/cron/daily-summary
+      - name: Production
+        env:
+          SECRET: ${{ secrets.CRON_SECRET_PROD }}
+        if: env.SECRET != ''
+        run: |
+          curl -fsS --max-time 120 -X POST -H "X-Cron-Secret: $SECRET" \
+            https://ai-cashbook-ind.onrender.com/api/v1/cron/daily-summary

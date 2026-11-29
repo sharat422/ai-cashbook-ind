@@ -48,6 +48,10 @@ SELF_SERVICE_WRITES = {
     ("POST", "/api/v1/chatbot/feedback"),
     # Checks purchases against an uploaded GSTR-2B and returns a sheet; saves nothing.
     ("POST", "/api/v1/reports/itc-review.xlsx"),
+    # Their own phone's push token and their own notification preferences.
+    ("POST", "/api/v1/push/tokens"),
+    ("DELETE", "/api/v1/push/tokens"),
+    ("PUT", "/api/v1/notifications/preferences"),
 }
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {

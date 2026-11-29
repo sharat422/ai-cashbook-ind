@@ -23,6 +23,8 @@ SELF_SERVICE = {
     ("POST", "/api/v1/chatbot/ask"), ("POST", "/api/v1/chatbot/feedback"),
     # Checking purchases against an uploaded GSTR-2B returns a sheet and saves nothing.
     ("POST", "/api/v1/reports/itc-review.xlsx"),
+    # Their own phone's push token and their own notification preferences.
+    ("POST", "/api/v1/push/tokens"), ("DELETE", "/api/v1/push/tokens"), ("PUT", "/api/v1/notifications/preferences"),
 }
 
 

@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     # sends stay off and the app opens WhatsApp on the owner's phone instead.
     whatsapp_business_account_id: str = ""
     whatsapp_statement_template: str = ""
+    # The Firebase project's service-account key (JSON), for OS push (app/push.py). Blank: push off.
+    fcm_service_account: str = ""
     whatsapp_template_language: str = "en"
     # Delivery statuses come back on the webhook: Meta signs them with the
     # app secret; the verify token answers Meta's subscribe check.

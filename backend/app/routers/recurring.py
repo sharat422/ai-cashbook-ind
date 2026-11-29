@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import alerts
 from ..errors import AppError
 from ..calc import today_iso
 from ..database import get_db
@@ -273,6 +274,13 @@ def post_due(db: Session, today: str) -> dict:
                 row.next_due_date = next_occurrence(row.next_due_date, row.frequency, row.interval,
                                                     anchor_day=row.anchor_day)
                 n += 1
+            if n:
+                business = db.get(Business, row.business_id)
+                what = "income" if row.kind == "income" else "expense"
+                alerts.notify(db, business, "recurring_posted", f"🔁 {row.name} recorded",
+                              f"{inr(money(row.amount))} {what} recorded automatically for {row.last_posted_date}.",
+                              {"name": row.name, "amount": row.amount, "kind": what, "date": row.last_posted_date,
+                               "times": n})
             db.commit()
             posted, templates = posted + n, templates + 1
         except Exception:  # noqa: BLE001 — one bad template mustn't stop the rest

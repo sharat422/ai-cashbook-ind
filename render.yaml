@@ -88,6 +88,9 @@ services:
         value: gpt-4o-mini
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Firebase service-account key (JSON) for OS push; blank = push off (backend/app/push.py).
+      - key: FCM_SERVICE_ACCOUNT
+        sync: false
       - key: ANTHROPIC_MODEL
         value: claude-opus-4-8
       - key: WHATSAPP_ACCESS_TOKEN
@@ -155,6 +158,9 @@ services:
       - key: OPENAI_MODEL
         value: gpt-4o-mini
       - key: ANTHROPIC_API_KEY
+        sync: false
+      # Firebase service-account key (JSON) for OS push; blank = push off (backend/app/push.py).
+      - key: FCM_SERVICE_ACCOUNT
         sync: false
       - key: ANTHROPIC_MODEL
         value: claude-opus-4-8

@@ -9,6 +9,7 @@ import {useCollectionSettingsStore} from '@features/collections/store/collection
 import {useCreditLimitStore} from '@features/customer-intel/store/creditLimit.store';
 import {useCreditDraftStore} from '@features/customers/presentation/store/creditDraft.store';
 import {usePendingLedgerStore} from '@features/customers/presentation/store/pendingLedger.store';
+import {useOfflineSnapshot} from '@features/restore/store/offlineSnapshot.store';
 import {useSummarySettingsStore} from '@features/daily-summary/presentation/store/summarySettings.store';
 import {useExpenseStore} from '@features/expense/presentation/store/expense.store';
 import {useIncomeStore} from '@features/income/presentation/store/income.store';
@@ -36,6 +37,7 @@ export function resetBusinessData(): void {
   useIncomeStore.setState({entries: [], queue: [], isSyncing: false, lastSyncedAt: null});
   useExpenseStore.setState({entries: [], queue: [], isSyncing: false, lastSyncedAt: null});
   usePendingLedgerStore.setState({entries: [], cached: {}, customers: {}});
+  useOfflineSnapshot.getState().clear();
   useCreditDraftStore.setState({drafts: {}});
   useCreditLimitStore.setState({limits: {}});
   useVisitQueue.setState({pending: []});

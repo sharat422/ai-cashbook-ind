@@ -63,6 +63,7 @@ import {ConsentSettingsScreen} from '@features/consent/presentation/screens/Cons
 import {BusinessEditScreen} from '@features/account/presentation/screens/BusinessEditScreen';
 import {VansScreen} from '@features/stock/presentation/screens/VansScreen';
 import {ReminderRulesScreen} from '@features/reminders/presentation/screens/ReminderRulesScreen';
+import {NotificationPrefsScreen} from '@features/notifications/presentation/screens/NotificationPrefsScreen';
 import {DeleteAccountScreen} from '@features/account/presentation/screens/DeleteAccountScreen';
 import {YourDataScreen} from '@features/account/presentation/screens/YourDataScreen';
 import {KhataImportScreen} from '@features/import/presentation/KhataImportScreen';
@@ -117,6 +118,7 @@ export function AppNavigator(): React.JSX.Element {
       <Stack.Screen name="BusinessEdit" component={Guarded.BusinessEditScreen} />
       <Stack.Screen name="Vans" component={Guarded.VansScreen} />
       <Stack.Screen name="ReminderRules" component={Guarded.ReminderRulesScreen} />
+      <Stack.Screen name="NotificationPrefs" component={NotificationPrefsScreen} />
       <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
       <Stack.Screen name="YourData" component={YourDataScreen} />
       <Stack.Screen name="SyncStatus" component={SyncStatusScreen} />

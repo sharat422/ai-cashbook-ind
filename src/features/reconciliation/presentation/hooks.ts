@@ -1,5 +1,6 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
+import {snapshotted} from '@features/restore/store/offlineSnapshot.store';
 import {
   reconciliationRemote,
   type DailyClose,
@@ -36,7 +37,7 @@ export function useDeletedStatements(enabled: boolean) {
 export function useDailyClose(date: string, beatId?: string, enabled = true) {
   return useQuery<DailyClose>({
     queryKey: [RECON_KEY, 'close', date, beatId ?? 'all'],
-    queryFn: () => reconciliationRemote.dailyClose(date, beatId),
+    queryFn: () => snapshotted(`close:${date}:${beatId ?? 'all'}`, () => reconciliationRemote.dailyClose(date, beatId)),
     enabled,
   });
 }

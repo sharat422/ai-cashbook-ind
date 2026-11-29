@@ -1,5 +1,7 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
+import {NetworkError} from '@api/client';
+import {snapshotOf, snapshotted} from '@features/restore/store/offlineSnapshot.store';
 import {beatsRemote, isBeatChanged, type Beat, type BeatDraft, type VisitInput} from '@features/beats/data/beats.remote';
 import {saveVisit} from '@features/beats/data/visitQueue';
 import {ledgerUseCases} from '@features/customers/di';
@@ -9,8 +11,19 @@ import {warnIfDuplicateReference} from '@features/customers/presentation/hooks/u
 
 export const BEATS_KEY = 'beats';
 
+/** One beat's day list; offline, the copy of it, or of the beat in the whole list. */
+async function oneBeat(beatId: string): Promise<Beat[]> {
+  try {
+    return await snapshotted(`beats:one:${beatId}`, async () => [await beatsRemote.get(beatId)]);
+  } catch (err) {
+    const beat = snapshotOf<Beat[]>('beats:all')?.find(b => b.id === beatId);
+    if (err instanceof NetworkError && beat) return [beat];
+    throw err;
+  }
+}
+
 export function useBeats() {
-  return useQuery<Beat[]>({queryKey: [BEATS_KEY, 'all'], queryFn: beatsRemote.list});
+  return useQuery<Beat[]>({queryKey: [BEATS_KEY, 'all'], queryFn: () => snapshotted('beats:all', beatsRemote.list)});
 }
 
 export function useDeletedBeats(enabled: boolean) {
@@ -21,7 +34,7 @@ export function useDeletedBeats(enabled: boolean) {
 export function useDayList(beatId?: string) {
   return useQuery<Beat[]>({
     queryKey: [BEATS_KEY, beatId ?? 'today'],
-    queryFn: async () => (beatId ? [await beatsRemote.get(beatId)] : beatsRemote.today()),
+    queryFn: () => (beatId ? oneBeat(beatId) : snapshotted('beats:today', beatsRemote.today)),
   });
 }
 

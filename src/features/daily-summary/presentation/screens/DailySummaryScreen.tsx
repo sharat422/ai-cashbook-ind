@@ -18,7 +18,7 @@ import {
 } from '@features/daily-summary/presentation/components';
 import {sendDailySummaryNow} from '@features/daily-summary/presentation/dispatch';
 import {useDailySummary} from '@features/daily-summary/presentation/hooks';
-import {useSummarySettingsStore} from '@features/daily-summary/presentation/store/summarySettings.store';
+import {useNotificationPrefs} from '@features/notifications/presentation/hooks';
 import {useT} from '@/i18n';
 import type {AppScreenProps} from '@navigation/types';
 import {todayIST} from '@utils/date';
@@ -41,11 +41,15 @@ export function DailySummaryScreen({
     {label: t('common.off'), value: false},
   ];
 
-  const enabled = useSummarySettingsStore(state => state.enabled);
-  const hour = useSummarySettingsStore(state => state.hour);
-  const minute = useSummarySettingsStore(state => state.minute);
-  const setEnabled = useSummarySettingsStore(state => state.setEnabled);
-  const setTime = useSummarySettingsStore(state => state.setTime);
+  // Sent by the server at this hour (IST), on the channels in Notification settings.
+  const {prefs, save} = useNotificationPrefs();
+  const channels = prefs?.types.daily_summary;
+  const enabled = !!channels && Object.values(channels).some(Boolean);
+  const hour = prefs?.dailySummaryHour ?? 20;
+  const minute = 0;
+  const setEnabled = (on: boolean) =>
+    save.mutate({types: {daily_summary: on ? {push: true, in_app: true} : {push: false, whatsapp: false, in_app: false}}});
+  const setTime = (h: number, _m: number) => save.mutate({dailySummaryHour: h});
 
   const [sending, setSending] = useState(false);
   const [generating, setGenerating] = useState(false);

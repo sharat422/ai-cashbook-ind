@@ -17,7 +17,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import allocation
+from . import alerts, allocation
 from . import beats as beat_svc
 from . import statement_send as sending
 from . import statements as st
@@ -155,6 +155,9 @@ def run(db: Session, now: datetime | None = None) -> list[dict]:
             elif key == "failed":
                 record(db, business, c.id, channel="whatsapp_server", reason=rows[c.id]["reason"], status="failed",
                        user=None, message=None, note="WhatsApp refused the message (see the statement log).")
+                alerts.notify(db, business, "reminder_failed", f"⚠️ Reminder to {c.full_name} didn't go",
+                              "WhatsApp refused it. Send one from the day list's To chase today.",
+                              {"name": c.full_name, "customerId": c.id})
 
         try:
             result = sending.bulk(db, business, None, customers, now=now, outcome=outcome) if customers else {"sent": 0}
