@@ -131,7 +131,6 @@ workflows:
       java: 17
       groups:
         - android_release_keystore
-        - google_play
       vars:
         API_BASE_URL: "https://smart-cashbook-api.onrender.com"
     scripts:
@@ -195,7 +194,6 @@ workflows:
         # Provides CM_KEYSTORE (base64 .jks), CM_KEYSTORE_PASSWORD,
         # CM_KEY_ALIAS, CM_KEY_PASSWORD — see the header notes.
         - android_release_keystore
-        - google_play
       vars:
         API_BASE_URL: "https://ai-cashbook-ind.onrender.com"
     # No caching — see the note on the `android` workflow (stale cache broke
