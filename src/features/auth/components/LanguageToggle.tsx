@@ -10,8 +10,9 @@ import {useT} from '@/i18n';
 import {useAuthStore} from '@store/auth.store';
 
 /**
- * Telugu / Hindi / Hinglish / English, one tap each — on the login screen so the very
- * first screen a new user sees can be switched. Other languages are in Settings.
+ * Telugu / Hindi / Hinglish / English / Tamil / Kannada, one tap each (two rows of three) — on
+ * the login screen so the very first screen a new user sees can be switched. Other languages
+ * are in Settings.
  */
 export function LanguageToggle(): React.JSX.Element {
   const t = useT();
@@ -22,7 +23,7 @@ export function LanguageToggle(): React.JSX.Element {
       <Text variant="caption" className="mb-2">
         {t('auth.languagePick')}
       </Text>
-      <View className="flex-row" style={{gap: 8}}>
+      <View className="flex-row flex-wrap" style={{gap: 8}}>
         {PRIMARY_APP_LANGUAGES.map(l => {
           const selected = l === language;
           return (
@@ -32,7 +33,7 @@ export function LanguageToggle(): React.JSX.Element {
               accessibilityRole="button"
               accessibilityState={{selected}}
               onPress={() => setLanguage(l)}
-              className={`h-11 flex-1 items-center justify-center rounded-xl border ${
+              className={`h-11 grow basis-[30%] items-center justify-center rounded-xl border ${
                 selected ? 'border-primary bg-primary' : 'border-border bg-white'
               }`}>
               <Text className={`text-sm font-semibold ${selected ? 'text-white' : 'text-slate-800'}`}>

@@ -15,8 +15,8 @@ export type AppLanguage =
 /** Telugu first: a new install opens in Telugu (switchable on the login screen). */
 export const DEFAULT_APP_LANGUAGE: AppLanguage = 'te';
 
-/** Picker order: the four main choices first (also the login screen's switch), then the other languages. */
-export const PRIMARY_APP_LANGUAGES: ReadonlyArray<AppLanguage> = ['te', 'hi', 'hinglish', 'en'];
+/** Picker order: the main choices first (also the login screen's switch), then the other languages. */
+export const PRIMARY_APP_LANGUAGES: ReadonlyArray<AppLanguage> = ['te', 'hi', 'hinglish', 'en', 'ta', 'kn'];
 
 export const SUPPORTED_APP_LANGUAGES: ReadonlyArray<AppLanguage> = [
   'te',
