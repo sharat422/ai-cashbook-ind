@@ -33,6 +33,13 @@ export function textClass(variant: Variant, className = ''): string {
   return `${VARIANT_CLASS[variant].split(' ').filter(c => !own.has(kind(c))).join(' ')} ${className}`.trim();
 }
 
+/**
+ * Font size for a dark card's big amount, by its length ("−₹12,34,567"). Not adjustsFontSizeToFit:
+ * iOS shrank a text-4xl amount (its line height is tighter than the font) to its 4pt minimum.
+ */
+export const heroAmountSize = (amount: string): string =>
+  amount.length <= 13 ? 'text-4xl' : amount.length <= 16 ? 'text-3xl' : 'text-2xl';
+
 /** Typographic primitive so screens never hard-code font sizes inline. */
 export function Text({
   variant = 'body',

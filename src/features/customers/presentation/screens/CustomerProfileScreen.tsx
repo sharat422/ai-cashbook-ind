@@ -19,6 +19,7 @@ import {
   Screen,
   SuccessOverlay,
   Text,
+  heroAmountSize,
 } from '@components/ui';
 import {usePermissions} from '@features/auth/hooks';
 import {PERMISSIONS} from '@features/auth/rbac';
@@ -164,11 +165,10 @@ export function CustomerProfileScreen({
           {t('customers.outstanding')}
         </Text>
         <Text
-          className={`mt-2 text-4xl font-bold ${
+          className={`mt-2 ${heroAmountSize(formatINR(Math.max(outstanding, 0)))} font-bold ${
             status === 'no-dues' ? 'text-white' : style.amount
           }`}
-          numberOfLines={1}
-          adjustsFontSizeToFit>
+          numberOfLines={1}>
           {formatINR(Math.max(outstanding, 0))}
         </Text>
         <View className="mt-4 flex-row" style={{gap: 12}}>

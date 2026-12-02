@@ -1,7 +1,7 @@
 import React from 'react';
 import {View} from 'react-native';
 
-import {Text} from '@components/ui';
+import {heroAmountSize, Text} from '@components/ui';
 import {useT} from '@/i18n';
 import type {DailySummary} from '@features/daily-summary/domain/entities';
 import {formatINR} from '@utils/currency';
@@ -14,19 +14,18 @@ export function ProfitHeroCard({
 }): React.JSX.Element {
   const t = useT();
   const isProfit = summary.profit >= 0;
+  const amount = `${isProfit ? '' : '−'}${formatINR(Math.abs(summary.profit))}`;
   return (
     <View className="rounded-3xl bg-slate-900 px-5 py-6">
       <Text className="text-xs font-medium uppercase tracking-wide text-slate-400">
         {t(isProfit ? 'daily.todayProfit' : 'daily.todayLoss')}
       </Text>
       <Text
-        className={`mt-2 text-4xl font-bold ${
+        className={`mt-2 ${heroAmountSize(amount)} font-bold ${
           isProfit ? 'text-green-300' : 'text-red-300'
         }`}
-        numberOfLines={1}
-        adjustsFontSizeToFit>
-        {isProfit ? '' : '−'}
-        {formatINR(Math.abs(summary.profit))}
+        numberOfLines={1}>
+        {amount}
       </Text>
 
       <View className="mt-5 flex-row" style={{gap: 12}}>

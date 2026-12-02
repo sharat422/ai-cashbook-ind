@@ -9,6 +9,7 @@ import {
   Screen,
   Skeleton,
   Text,
+  heroAmountSize,
 } from '@components/ui';
 import {isReportEmpty} from '@features/reports/domain/entities';
 import {
@@ -165,11 +166,10 @@ export function ReportsScreen(): React.JSX.Element {
                   {t('reports.netProfit')}
                 </Text>
                 <Text
-                  className={`mt-1 text-4xl font-bold ${
+                  className={`mt-1 ${heroAmountSize(formatINR(data.profit))} font-bold ${
                     data.profit >= 0 ? 'text-white' : 'text-red-300'
                   }`}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit>
+                  numberOfLines={1}>
                   {formatINR(data.profit)}
                 </Text>
                 <View className="mt-5 flex-row" style={{gap: 12}}>

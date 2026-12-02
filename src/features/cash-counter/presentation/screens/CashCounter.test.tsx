@@ -10,7 +10,10 @@ import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 
 import {useAuthStore} from '@store/auth.store';
 import {todayIST} from '@utils/date';
+
 import {CashCounterScreen} from './CashCounterScreen';
+
+jest.setTimeout(60_000); // the first render is slow when the whole suite runs in parallel
 
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({children}: {children: React.ReactNode}) => children,

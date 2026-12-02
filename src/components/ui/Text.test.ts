@@ -1,4 +1,4 @@
-import {textClass} from './Text';
+import {heroAmountSize, textClass} from './Text';
 
 // NativeWind settles clashing classes by CSS order, so a screen's own size, weight or colour
 // must replace the variant's, not sit beside it.
@@ -12,4 +12,16 @@ test.each([
   ['caption', 'active:text-white', 'text-xs text-muted active:text-white'],
 ] as const)('%s + %s', (variant, className, expected) => {
   expect(textClass(variant, className)).toBe(expected);
+});
+
+// The dark cards' amounts stay big and only step down when they wouldn't fit a phone's width.
+test.each([
+  ['₹0', 'text-4xl'],
+  ['−₹7,558', 'text-4xl'],
+  ['−₹1,23,45,678', 'text-4xl'],
+  ['−₹12,34,56,789', 'text-3xl'],
+  ['−₹1,23,45,67,890', 'text-3xl'],
+  ['₹12,34,56,78,90,123', 'text-2xl'],
+])('hero amount %s', (amount, size) => {
+  expect(heroAmountSize(amount)).toBe(size);
 });

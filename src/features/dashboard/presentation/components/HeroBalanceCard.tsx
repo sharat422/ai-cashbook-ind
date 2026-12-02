@@ -1,7 +1,7 @@
 import React from 'react';
 import {View} from 'react-native';
 
-import {Text} from '@components/ui';
+import {heroAmountSize, Text} from '@components/ui';
 import {useT} from '@/i18n';
 import {formatINR} from '@utils/currency';
 
@@ -23,19 +23,18 @@ function HeroBalanceCardBase({
 }: HeroBalanceCardProps): React.JSX.Element {
   const t = useT();
   const negative = balance < 0;
+  const amount = `${negative ? '−' : ''}${formatINR(Math.abs(balance))}`;
   return (
     <View className="rounded-3xl bg-slate-900 px-5 py-6">
       <Text className="text-xs font-medium uppercase tracking-wide text-slate-400">
         {label ?? t('dashboard.cashBalance')}
       </Text>
       <Text
-        className={`mt-2 text-4xl font-bold ${
+        className={`mt-2 ${heroAmountSize(amount)} font-bold ${
           negative ? 'text-red-300' : 'text-white'
         }`}
-        numberOfLines={1}
-        adjustsFontSizeToFit>
-        {negative ? '−' : ''}
-        {formatINR(Math.abs(balance))}
+        numberOfLines={1}>
+        {amount}
       </Text>
       {caption ? (
         <Text className="mt-2 text-xs text-slate-400">{caption}</Text>
