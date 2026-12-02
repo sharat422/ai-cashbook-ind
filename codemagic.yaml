@@ -273,9 +273,11 @@ workflows:
       app_store_connect: AICashBook
     environment:
       node: 18.20.4
-      # "latest" (Xcode 26.6 as of Oct 2026) builds RN 0.76.5 fine, and App
-      # Store Connect requires the Xcode 26 SDK for uploads, so don't pin older.
-      xcode: latest
+      # Pinned: "latest" became Xcode 27, and an app built with the iOS 27 SDK
+      # without the UIScene life cycle (RN 0.76's AppDelegate) won't launch.
+      # Xcode 26 SDK uploads are accepted until April 2027; adopt UIScene
+      # (a SceneDelegate) before moving to Xcode 27.
+      xcode: 26.6
       cocoapods: default
       groups:
         # Provides CERTIFICATE_PRIVATE_KEY (RSA key for the Apple Distribution
@@ -309,7 +311,7 @@ workflows:
       app_store_connect: AICashBook
     environment:
       node: 18.20.4
-      xcode: latest
+      xcode: 26.6 # see ios-staging: Xcode 27 builds don't launch without UIScene
       cocoapods: default
       groups:
         # Provides CERTIFICATE_PRIVATE_KEY (RSA key for the Apple Distribution
