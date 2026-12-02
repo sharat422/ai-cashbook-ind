@@ -118,7 +118,7 @@ workflows:
   # ==========================================================================
   android:
     name: Android · Staging (Play internal)
-    max_build_duration: 60
+    max_build_duration: 30
     instance_type: linux_x2
     triggering:
       events: [push]
@@ -172,7 +172,7 @@ workflows:
       google_play:
         credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
         track: internal
-        submit_as_draft: true
+        submit_as_draft: false
 
   # ==========================================================================
   # ANDROID · PRODUCTION → signed .aab for the Play Store
@@ -254,14 +254,14 @@ workflows:
       google_play:
         credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
         track: internal
-        submit_as_draft: true
+        submit_as_draft: false
 
   # ==========================================================================
   # iOS · STAGING → TestFlight (smart-cashbook-api.onrender.com)
   # ==========================================================================
   ios-staging:
     name: iOS · Staging (TestFlight)
-    max_build_duration: 90
+    max_build_duration: 30
     instance_type: mac_mini_m2
     triggering:
       events: [push]
