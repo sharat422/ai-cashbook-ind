@@ -2,7 +2,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import React, {useState} from 'react';
 import {Alert, Pressable, RefreshControl, ScrollView, Share, View} from 'react-native';
 
-import {FormField, TextField} from '@components/form';
+import {FormField, MonthField, TextField, thisMonthIST} from '@components/form';
 import {Button, ErrorState, Screen, Skeleton, Text} from '@components/ui';
 import {usePermissions} from '@features/auth/hooks';
 import {PERMISSIONS} from '@features/auth/rbac';
@@ -13,7 +13,7 @@ import {formatMoney} from '@features/reconciliation/domain/money';
 import {useT} from '@/i18n';
 import type {AppScreenProps} from '@navigation/types';
 import {useAuthStore} from '@store/auth.store';
-import {formatDisplayDate, nowIST} from '@utils/date';
+import {formatDisplayDate} from '@utils/date';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -22,11 +22,6 @@ function monthRange(ym: string): {from: string; to: string} {
   return {from: `${ym}-01`, to: `${ym}-${pad(new Date(y, m, 0).getDate())}`};
 }
 
-function shiftMonth(ym: string, by: number): string {
-  const [y, m] = ym.split('-').map(Number);
-  const d = new Date(y, m - 1 + by, 1);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-}
 
 const REPORTS = [
   {report: 'gstr1.xlsx', label: 'gst.downloadGstr1'},
@@ -43,8 +38,7 @@ const REPORTS = [
  */
 export function GstReportsScreen(_: AppScreenProps<'GstReports'>): React.JSX.Element {
   const t = useT();
-  const now = nowIST(); // India's today, whatever the phone's time zone
-  const [month, setMonth] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}`);
+  const [month, setMonth] = useState(thisMonthIST);
   const {from, to} = monthRange(month);
   const businessId = useAuthStore(s => s.business?.id ?? '');
   const summary = useQuery({
@@ -117,15 +111,7 @@ export function GstReportsScreen(_: AppScreenProps<'GstReports'>): React.JSX.Ele
           {t('gst.reportsSubtitle')}
         </Text>
 
-        <View className="mt-5 flex-row items-center justify-between rounded-2xl bg-white p-3">
-          <Pressable accessibilityLabel={t('gst.prevMonth')} onPress={() => setMonth(shiftMonth(month, -1))} className="px-3 py-1">
-            <Text className="text-lg font-bold text-primary">‹</Text>
-          </Pressable>
-          <Text className="text-base font-semibold text-slate-900">{month}</Text>
-          <Pressable accessibilityLabel={t('gst.nextMonth')} onPress={() => setMonth(shiftMonth(month, 1))} className="px-3 py-1">
-            <Text className="text-lg font-bold text-primary">›</Text>
-          </Pressable>
-        </View>
+        <MonthField className="mt-5" value={month} onChange={setMonth} />
 
         {summary.isLoading ? (
           <Skeleton className="mt-4 h-32 w-full" />

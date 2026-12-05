@@ -18,6 +18,9 @@ export interface DateFieldProps {
 /**
  * Tappable date field backed by the native date picker.
  *
+ * Both show day / month / year wheels, so a month or a year back is a quick spin, not
+ * one month at a time through a calendar.
+ *
  * Android shows the system dialog, which dismisses itself on pick/cancel. iOS
  * has no self-dismissing inline spinner, so we present it in a modal with an
  * explicit Done/Cancel bar — otherwise the spinner stays open forever (and, with
@@ -100,7 +103,7 @@ export function DateField({
           value={value ? new Date(`${value}T00:00:00`) : nowIST()}
           mode="date"
           maximumDate={maximumDate}
-          display="default"
+          display="spinner"
           onChange={(event, selected) => {
             // Android fires once then closes; dismiss either way.
             setOpen(false);

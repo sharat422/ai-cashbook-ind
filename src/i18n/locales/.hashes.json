@@ -2189,7 +2189,10 @@
     "restore.checkSubtitle": "091651f1c120",
     "restore.colServer": "cb0cb170d106",
     "restore.colPhone": "04c04fd5f79b",
-    "restore.continue": "2e02623966f9"
+    "restore.continue": "2e02623966f9",
+    "common.pickMonth": "ec15e51feac5",
+    "common.prevYear": "2f866c70871d",
+    "common.nextYear": "22c6f667e410"
   },
   "gu": {
     "account.deleteAccount": "5b4180f40b06",
@@ -4381,7 +4384,10 @@
     "restore.checkSubtitle": "091651f1c120",
     "restore.colServer": "cb0cb170d106",
     "restore.colPhone": "04c04fd5f79b",
-    "restore.continue": "2e02623966f9"
+    "restore.continue": "2e02623966f9",
+    "common.pickMonth": "ec15e51feac5",
+    "common.prevYear": "2f866c70871d",
+    "common.nextYear": "22c6f667e410"
   },
   "hi": {
     "account.deleteAccount": "5b4180f40b06",
@@ -6573,7 +6579,10 @@
     "restore.checkSubtitle": "091651f1c120",
     "restore.colServer": "cb0cb170d106",
     "restore.colPhone": "04c04fd5f79b",
-    "restore.continue": "2e02623966f9"
+    "restore.continue": "2e02623966f9",
+    "common.pickMonth": "ec15e51feac5",
+    "common.prevYear": "2f866c70871d",
+    "common.nextYear": "22c6f667e410"
   },
   "hinglish": {
     "account.deleteAccount": "5b4180f40b06",
@@ -8765,7 +8774,10 @@
     "restore.checkSubtitle": "091651f1c120",
     "restore.colServer": "cb0cb170d106",
     "restore.colPhone": "04c04fd5f79b",
-    "restore.continue": "2e02623966f9"
+    "restore.continue": "2e02623966f9",
+    "common.pickMonth": "ec15e51feac5",
+    "common.prevYear": "2f866c70871d",
+    "common.nextYear": "22c6f667e410"
   },
   "kn": {
     "account.deleteAccount": "5b4180f40b06",
@@ -10957,7 +10969,10 @@
     "restore.checkSubtitle": "091651f1c120",
     "restore.colServer": "cb0cb170d106",
     "restore.colPhone": "04c04fd5f79b",
-    "restore.continue": "2e02623966f9"
+    "restore.continue": "2e02623966f9",
+    "common.pickMonth": "ec15e51feac5",
+    "common.prevYear": "2f866c70871d",
+    "common.nextYear": "22c6f667e410"
   },
   "ml": {
     "account.deleteAccount": "5b4180f40b06",
@@ -13149,7 +13164,10 @@
     "restore.checkSubtitle": "091651f1c120",
     "restore.colServer": "cb0cb170d106",
     "restore.colPhone": "04c04fd5f79b",
-    "restore.continue": "2e02623966f9"
+    "restore.continue": "2e02623966f9",
+    "common.pickMonth": "ec15e51feac5",
+    "common.prevYear": "2f866c70871d",
+    "common.nextYear": "22c6f667e410"
   },
   "mr": {
     "account.deleteAccount": "5b4180f40b06",
@@ -15341,7 +15359,10 @@
     "restore.checkSubtitle": "091651f1c120",
     "restore.colServer": "cb0cb170d106",
     "restore.colPhone": "04c04fd5f79b",
-    "restore.continue": "2e02623966f9"
+    "restore.continue": "2e02623966f9",
+    "common.pickMonth": "ec15e51feac5",
+    "common.prevYear": "2f866c70871d",
+    "common.nextYear": "22c6f667e410"
   },
   "pa": {
     "account.deleteAccount": "5b4180f40b06",
@@ -17533,7 +17554,10 @@
     "restore.checkSubtitle": "091651f1c120",
     "restore.colServer": "cb0cb170d106",
     "restore.colPhone": "04c04fd5f79b",
-    "restore.continue": "2e02623966f9"
+    "restore.continue": "2e02623966f9",
+    "common.pickMonth": "ec15e51feac5",
+    "common.prevYear": "2f866c70871d",
+    "common.nextYear": "22c6f667e410"
   },
   "ta": {
     "account.deleteAccount": "5b4180f40b06",
@@ -19725,7 +19749,10 @@
     "restore.checkSubtitle": "091651f1c120",
     "restore.colServer": "cb0cb170d106",
     "restore.colPhone": "04c04fd5f79b",
-    "restore.continue": "2e02623966f9"
+    "restore.continue": "2e02623966f9",
+    "common.pickMonth": "ec15e51feac5",
+    "common.prevYear": "2f866c70871d",
+    "common.nextYear": "22c6f667e410"
   },
   "te": {
     "account.deleteAccount": "5b4180f40b06",
@@ -21917,6 +21944,9 @@
     "restore.checkSubtitle": "091651f1c120",
     "restore.colServer": "cb0cb170d106",
     "restore.colPhone": "04c04fd5f79b",
-    "restore.continue": "2e02623966f9"
+    "restore.continue": "2e02623966f9",
+    "common.pickMonth": "ec15e51feac5",
+    "common.prevYear": "2f866c70871d",
+    "common.nextYear": "22c6f667e410"
   }
 }
