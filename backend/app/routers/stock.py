@@ -41,6 +41,26 @@ class MoveBody(BaseModel):
     supplier_gstin: str | None = Field(default=None, alias="supplierGstin", max_length=20)
     gst_rate: str | float | None = Field(default=None, alias="gstRate")
     gst_amount: str | float | None = Field(default=None, alias="gstAmount")
+    # Purchases, optional (W4): the batch and its expiry (required for a perishable item).
+    batch: str | None = Field(default=None, max_length=60)
+    expiry: str | None = None
+    # Purchases, optional (W5): received against this purchase order.
+    purchase_order_id: str | None = Field(default=None, alias="purchaseOrderId", max_length=40)
+
+
+class SegregateBody(BaseModel):
+    """W4: expired or damaged stock out of what can be sold."""
+    model_config = ConfigDict(populate_by_name=True)
+    client_id: str | None = Field(default=None, alias="clientId", max_length=80)
+    item_id: str = Field(alias="itemId")
+    quantity: str | float
+    location: str = "godown"
+    van_user_id: str | None = Field(default=None, alias="vanUserId")
+    batch: str | None = Field(default=None, max_length=60)
+    expiry: str | None = None  # with batch: which batch; neither: stock with no batch
+    reason: str  # expired | damaged
+    date: str
+    note: str | None = None
 
 
 class TransferBody(BaseModel):
@@ -89,6 +109,8 @@ def move_dto(m: StockMove) -> dict:
             "enteredUnit": m.entered_unit,
             "enteredQty": None if m.entered_qty is None else _q(m.entered_qty),
             "reversesId": m.reverses_id, "reversed": m.reversed_at is not None, "reversedAt": m.reversed_at,
+            "batches": [{"batch": p["batch"], "expiry": p["expiry"] or None, "qty": _q(p["qty"])} for p in svc.parts_of(m)],
+            "purchaseOrderId": m.purchase_order_id,
             "createdBy": m.created_by, "createdAt": m.created_at}
 
 
@@ -215,7 +237,7 @@ def _item_dto(item: Item, places: dict, units: list | None = None) -> dict:
         # (box = 24) and `display` reads the total in them ("8 box 18 pcs").
         "units": [{"unit": u.unit, "factor": _q(u.factor)} for u in units],
         "display": svc.breakdown(total, item.unit, units),
-        "id": item.id, "name": item.name, "unit": item.unit,
+        "id": item.id, "name": item.name, "unit": item.unit, "perishable": bool(item.perishable),
         "purchasePrice": item.purchase_price, "salePrice": item.sale_price,
         "lowStockThreshold": None if threshold is None else _q(threshold),
         "godown": _q(places.get(svc.GODOWN, svc.ZERO)),
@@ -470,8 +492,39 @@ def add_move(
                        purchase={"supplier_id": body.supplier_id, "supplier": body.supplier,
                                  "unit_price": body.unit_price,
                                  "bill_ref": body.bill_ref, "supplier_gstin": body.supplier_gstin,
-                                 "gst_rate": body.gst_rate, "gst_amount": body.gst_amount})
+                                 "gst_rate": body.gst_rate, "gst_amount": body.gst_amount},
+                       batch=body.batch, expiry=validate_date(body.expiry) if body.expiry else None,
+                       purchase_order_id=body.purchase_order_id)
     return [move_dto(m) for m in moves]
+
+
+@router.post("/stock/segregate")
+def segregate(
+    body: SegregateBody,
+    membership: tuple[Business, str] = Depends(get_current_membership),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """W4: expired or damaged stock out of what can be sold — its own move in
+    the stock history (from that batch, or from stock with no batch)."""
+    business, role = membership
+    if not role_can(role, ENTRY_CREATE):
+        raise HTTPException(403, "You don't have permission to do that.")
+    moves = svc.segregate(db, business, user, role, item_id=body.item_id, qty=body.quantity, location=body.location,
+                          van_user_id=body.van_user_id, batch=body.batch,
+                          expiry=validate_date(body.expiry) if body.expiry else None, reason=body.reason,
+                          day=validate_date(body.date), client_id=body.client_id, note=validate_notes(body.note, 500))
+    return [move_dto(m) for m in moves]
+
+
+@router.get("/stock/expiry")
+def expiry_risk(
+    days: int = Query(30, ge=0, le=365),
+    business: Business = Depends(require(DATA_VIEW)),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """W4: batches expiring within `days` (or already expired), soonest first, with qty and value."""
+    return svc.expiry_risk(db, business, today_iso(), days)
 
 
 @router.post("/stock/moves/{move_id}/reverse")

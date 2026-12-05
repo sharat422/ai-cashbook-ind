@@ -10,6 +10,7 @@ import {difference, formatQty, isQty, toMilli} from '@features/stock/domain/qty'
 import {useConnectivity} from '@features/income/presentation/hooks/useConnectivity';
 import {makeStockClientId, useStockLevels, useStockMutations} from '@features/stock/presentation/hooks';
 import {vanLabel} from '@features/stock/presentation/vanLabel';
+import {useSegregate} from '@features/stock/presentation/ExpiryRiskCard';
 import {useT} from '@/i18n';
 import type {AppScreenProps} from '@navigation/types';
 import {formatTimestamp, todayIST} from '@utils/date';
@@ -48,6 +49,23 @@ export function StockCountScreen(_: AppScreenProps<'StockCount'>): React.JSX.Ele
   const [where, setWhere] = useState<string>('godown'); // 'godown' or a van user id
   const [counted, setCounted] = useState<Record<string, string>>({});
   const [result, setResult] = useState<CountResult | null>(null);
+  const segregate = useSegregate();
+  // W4: what the count found past its expiry, proposed for taking out.
+  const expired = (result?.lines ?? []).flatMap(l => (l.expired ?? []).map(b => ({itemId: l.itemId, ...b})));
+  const takeOutExpired = async () => {
+    if (!result) return;
+    try {
+      for (const b of expired) {
+        await segregate.mutateAsync({clientId: makeStockClientId(), itemId: b.itemId, quantity: b.qty,
+          location: result.location, vanUserId: result.vanUserId ?? undefined, batch: b.batch, expiry: b.expiry,
+          reason: 'expired', date: todayIST()});
+      }
+      setResult({...result, lines: result.lines.map(l => ({...l, expired: []}))});
+      Alert.alert(t('expiry.takenOutTitle'), t('expiry.countTakenOut', {count: expired.length}));
+    } catch (e) {
+      Alert.alert(t('form.couldNotSave'), e instanceof Error ? e.message : t('common.tryAgainMsg'));
+    }
+  };
   const [clientId, setClientId] = useState(makeStockClientId);
 
   const items: StockItem[] = useMemo(() => levels.data?.items ?? [], [levels.data]);
@@ -160,6 +178,18 @@ export function StockCountScreen(_: AppScreenProps<'StockCount'>): React.JSX.Ele
               </View>
             ))}
             <Text variant="caption">{t('stock.countLogged')}</Text>
+            {expired.length > 0 ? (
+              <View testID="count-expired" className="rounded-xl bg-red-50 p-3" style={{gap: 4}}>
+                <Text className="text-sm font-bold text-red-800">{t('expiry.countFound')}</Text>
+                {expired.map(b => (
+                  <Text key={`${b.itemId}-${b.batch}-${b.expiry}`} className="text-sm text-red-800">
+                    {nameOf(b.itemId)}{b.batch ? ` · ${t('expiry.batch', {batch: b.batch})}` : ''} · {formatQty(b.qty, unitOf(b.itemId))}
+                  </Text>
+                ))}
+                <Button testID="count-take-out" title={t('expiry.takeOutExpired')} className="mt-1"
+                  loading={segregate.isPending} onPress={takeOutExpired} />
+              </View>
+            ) : null}
           </View>
         ) : null}
 

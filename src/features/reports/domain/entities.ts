@@ -16,6 +16,8 @@ export interface ReportSummary {
    *  Server only: the device doesn't hold the khata, so offline leaves them out. */
   creditSales?: number;
   cashSales?: number;
+  /** W4: stock expiring within 30 days (or expired) today — server only. */
+  expiryRisk?: {batches: number; expired: number; value: number};
   expenseTotal: number;
   profit: number;
   incomeCount: number;

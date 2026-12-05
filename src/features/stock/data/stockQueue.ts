@@ -4,19 +4,22 @@ import {createJSONStorage, persist} from 'zustand/middleware';
 
 import {ApiError, NetworkError, WeakSignalError} from '@api/client';
 import {connectivity} from '@/services/network/connectivity';
+import {ordersRemote, type OrderInput} from '@features/orders/data/orders.remote';
 import {schemesRemote, type BillInput} from '@features/schemes/data/schemes.remote';
 import {stockRemote, type MoveInput, type TransferInput, type VanItem} from './stock.remote';
 
 /** A stock entry recorded without a connection: a move (purchase / sale), a
- *  transfer, or an item bill (`itemName` = the retailer; the server prices it,
- *  applies schemes and gives it a number when it syncs). Counts never queue —
- *  a count is the stock at one moment. */
+ *  transfer, an item bill (`itemName` = the retailer; the server prices it,
+ *  applies schemes and gives it a number when it syncs), or an order booked on
+ *  the beat (W1; it takes no stock, it joins the godown's queue when it syncs).
+ *  Counts never queue — a count is the stock at one moment. */
 /** `weakSignal`: queued because the server didn't answer a quick check (IM2). */
 type Queued = {itemName: string; lastError?: string; weakSignal?: boolean};
 export type QueuedStock =
   | ({op: 'move'; input: MoveInput} & Queued)
   | ({op: 'transfer'; input: TransferInput} & Queued)
-  | ({op: 'bill'; input: BillInput & {clientId: string}} & Queued);
+  | ({op: 'bill'; input: BillInput & {clientId: string}} & Queued)
+  | ({op: 'order'; input: OrderInput} & Queued);
 
 /** A queued entry the place no longer has the stock for (someone sold it
  *  first). It waits here for a choice; it's never dropped or forced through. */
@@ -54,10 +57,13 @@ const without = <T extends {input: {clientId: string}}>(list: T[], id: string) =
 const send = (e: QueuedStock): Promise<unknown> =>
   e.op === 'move' ? stockRemote.record(e.input)
     : e.op === 'transfer' ? stockRemote.transfer(e.input)
+    : e.op === 'order' ? ordersRemote.book(e.input)
     : schemesRemote.createBill({...e.input, queued: true});
 
 /** Stock now at the place a queued entry takes from (null = can't tell). */
-export async function availableFor(e: Exclude<QueuedStock, {op: 'bill'}>): Promise<number | null> {
+type StockOnly = Exclude<QueuedStock, {op: 'bill' | 'order'}>;
+
+export async function availableFor(e: StockOnly): Promise<number | null> {
   const where = e.op === 'move'
     ? {location: e.input.location, van: e.input.vanUserId}
     : {location: e.input.fromLocation ?? 'godown', van: e.input.fromVanUserId};
@@ -72,7 +78,7 @@ export async function availableFor(e: Exclude<QueuedStock, {op: 'bill'}>): Promi
   return Number(where.location === 'godown' ? item.godown : item.vans[where.van!] ?? 0);
 }
 
-const takesStock = (e: Exclude<QueuedStock, {op: 'bill'}>) => e.op === 'transfer' || e.input.kind === 'sale';
+const takesStock = (e: StockOnly) => e.op === 'transfer' || e.input.kind === 'sale';
 
 /** Put an entry on the queue (replacing one with the same client id). */
 export const queueStock = (entry: QueuedStock): void => {
@@ -116,8 +122,9 @@ export function syncPendingStock(): Promise<number> {
           if (err instanceof NetworkError) break; // offline again
           const refused = err instanceof ApiError && (err.status === 409 || err.status === 422) ? err : null;
           let conflict: Omit<StockConflict, 'entry' | 'detectedAt'> | null = null;
-          if (entry.op === 'bill') {
-            // Stock short, or a scheme ended while offline: the owner decides.
+          if (entry.op === 'bill' || entry.op === 'order') {
+            // A bill: stock short, or a scheme ended while offline. An order: refused
+            // (e.g. the shop left the beat). The owner decides either way.
             if (refused) conflict = {queued: '', current: '', reason: refused.message}; // translated by code (TE3)
           } else if (refused?.status === 422 && takesStock(entry)) {
             const short = await availableFor(entry).catch(() => null);

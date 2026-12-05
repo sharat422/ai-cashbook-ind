@@ -1,4 +1,4 @@
-import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import React, {useState} from 'react';
 import {Alert, Pressable, ScrollView, View} from 'react-native';
 
@@ -13,6 +13,9 @@ import {ItemPicker} from '@features/items/presentation/components/ItemPicker';
 import {formatMoney} from '@features/reconciliation/domain/money';
 import {schemesRemote, type BillInput, type BillPreview, type PreviewLine} from '@features/schemes/data/schemes.remote';
 import {makeBillClientId, useCreateBill} from '@features/schemes/presentation/hooks';
+import {ORDERS_KEY, useOrderMutations} from '@features/orders/presentation/hooks';
+import {orderDraftsRemote} from '@features/orders/data/orderDrafts.remote';
+import type {Order} from '@features/orders/data/orders.remote';
 import type {Van, VanItem} from '@features/stock/data/stock.remote';
 import {LEDGER_KEY} from '@features/customers/presentation/hooks/useCustomerLedger';
 import {queueStock} from '@features/stock/data/stockQueue';
@@ -40,13 +43,17 @@ const isRate = (r: string | undefined) => r === undefined || /^\d+(\.\d{1,2})?$/
  * An item bill to a retailer. Schemes are applied by the server and shown as
  * their own lines; saving puts the total on the retailer's credit and takes
  * the goods (paid + free) out of the godown or the salesperson's van.
+ *
+ * With `book` (W1, from the beat): the same lines and schemes, saved as an order
+ * for the godown's queue — no stock moves and nothing goes on credit until it's
+ * delivered. Any product can be booked (not just what's in the van), at its price.
  */
 export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.JSX.Element {
   const t = useT();
-  const {customer, beatId} = route.params;
+  const {customer, beatId, book = false, draftId} = route.params;
   const {can} = usePermissions();
   const seesAll = can(PERMISSIONS.DATA_VIEW); // owner/accountant: any place, the catalogue (searched, paged)
-  const canEditRate = can(PERMISSIONS.ENTRY_EDIT); // the owner
+  const canEditRate = can(PERMISSIONS.ENTRY_EDIT); // the owner: a bill's rate, or an order's agreed rate
   const levels = useStockLevels();
   const myVan = useVanStock();
   const vans: Van[] = seesAll ? levels.data?.vans ?? [] : [];
@@ -57,6 +64,7 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
   const [lines, setLines] = useState<Line[]>([]);
   const [clientId] = useState(makeBillClientId);
   const createBill = useCreateBill();
+  const {book: bookOrder} = useOrderMutations();
 
   const input: BillInput = {
     clientId,
@@ -88,15 +96,49 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
     setLines(ls => ls.map(l => (l.itemId === itemId ? {...l, quantity: q.replace(/[^\d.]/g, '')} : l)));
 
   const qc = useQueryClient();
-  // No signal: the bill waits on this phone in the offline queue. The server
-  // prices it, applies schemes and numbers it when it syncs.
+  // No signal: the bill (or order) waits on this phone in the offline queue. The
+  // server prices a bill, applies schemes and numbers it when it syncs; an order
+  // keeps the time it was booked, so it counts on that day.
+  const orderInput = {clientId, customerId: customer.id, beatId, lines: input.lines};
   const queue = (weakSignal = false) => {
-    queueStock({op: 'bill', input: {...input, clientId}, itemName: customer.fullName, ...(weakSignal ? {weakSignal} : {})});
-    qc.invalidateQueries({queryKey: [LEDGER_KEY]});
-    Alert.alert(t('bill.queuedTitle'), t('bill.queuedMsg', {name: customer.fullName}));
+    if (draftId) { // a WhatsApp draft's order is made on the server, linked to the message: not queued
+      Alert.alert(t('form.couldNotSave'), t('drafts.needsSignal'));
+      return;
+    }
+    const extra = weakSignal ? {weakSignal} : {};
+    if (book) {
+      queueStock({op: 'order', input: {...orderInput, orderedAt: new Date().toISOString()}, itemName: customer.fullName, ...extra});
+      Alert.alert(t('bill.queuedTitle'), t('order.queuedMsg', {name: customer.fullName}));
+    } else {
+      queueStock({op: 'bill', input: {...input, clientId}, itemName: customer.fullName, ...extra});
+      qc.invalidateQueries({queryKey: [LEDGER_KEY]});
+      Alert.alert(t('bill.queuedTitle'), t('bill.queuedMsg', {name: customer.fullName}));
+    }
     navigation.goBack();
   };
   const offline = preview.error instanceof NetworkError;
+
+  const convertDraft = useMutation({
+    mutationFn: (i: typeof orderInput) => orderDraftsRemote.convert(draftId!, i),
+    onSuccess: () => {
+      qc.invalidateQueries({queryKey: [ORDERS_KEY]});
+      qc.invalidateQueries({queryKey: ['order-drafts']});
+    },
+  });
+  const onBooked = (order: Order) => {
+    const short = order.lines.filter(l => Number(l.short) > 0)
+      .map(l => `${l.name} ${formatQty(l.short, l.unit ?? undefined)}`);
+    Alert.alert(
+      t('order.bookedTitle'),
+      [t('order.bookedMsg', {name: customer.fullName}), short.length ? t('order.bookedShort', {items: short.join(', ')}) : '']
+        .filter(Boolean).join('\n\n'),
+    );
+    navigation.goBack();
+  };
+  const onBookFailed = (e: Error) => (e instanceof NetworkError ? queue() : Alert.alert(t('form.couldNotSave'), e.message));
+  const saveOrder = () => (draftId
+    ? convertDraft.mutate(orderInput, {onSuccess: r => onBooked(r.order), onError: onBookFailed})
+    : bookOrder.mutate(orderInput, {onSuccess: onBooked, onError: onBookFailed}));
 
   const save = async () => {
     if (offline) return queue();
@@ -105,6 +147,7 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
     } catch (e) {
       return queue(e instanceof WeakSignalError);
     }
+    if (book) return saveOrder();
     createBill.mutate(
       input,
       {
@@ -125,9 +168,10 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
   return (
     <Screen scroll={false}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingVertical: 24, paddingBottom: 40}}>
-        <Text variant="title">{t('bill.title')}</Text>
+        <Text variant="title">{t(book ? 'order.bookTitle' : 'bill.title')}</Text>
         <Text variant="subtitle" className="mt-1">{customer.fullName}</Text>
 
+        {book ? null : (<>
         <View className="mt-4 flex-row flex-wrap" style={{gap: 8}}>
           {seesAll ? (
             <FilterChip label={`🏬 ${t('stock.godown')}`} selected={where === 'godown'} onPress={() => setWhere('godown')} />
@@ -142,6 +186,7 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
         <View className="mt-3">
           <DateField value={date} onChange={setDate} />
         </View>
+        </>)}
 
         <View className="mt-5" style={{gap: 10}}>
           {lines.map(l => {
@@ -196,10 +241,10 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
           })}
         </View>
 
-        {seesAll ? (
+        {seesAll || book ? (
           <View className="mt-3">
             <ItemPicker testID="bill-item-picker" label={t('bill.addItem')} placeholder={t('bill.addItemPlaceholder')}
-              excludeIds={lines.map(l => l.itemId)} onPick={addLine} />
+              excludeIds={lines.map(l => l.itemId)} onPick={addLine} source={book ? 'orders' : 'catalogue'} />
           </View>
         ) : unused.length > 0 ? (
           <View className="mt-3">
@@ -219,7 +264,9 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
         ) : null}
 
         {offline ? (
-          <Text testID="bill-offline" className="mt-4 text-sm text-amber-700">{t('bill.offlineHint')}</Text>
+          <Text testID="bill-offline" className="mt-4 text-sm text-amber-700">
+            {t(book ? 'order.offlineHint' : 'bill.offlineHint')}
+          </Text>
         ) : preview.isError ? (
           <Text className="mt-4 text-sm text-danger">{(preview.error as Error).message}</Text>
         ) : p ? (
@@ -238,9 +285,10 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
           </View>
         ) : null}
 
-        <Text variant="caption" className="mt-4">{t('bill.hint')}</Text>
-        <Button title={t('bill.save')} className="mt-3" disabled={!ready || (!p && !offline) || preview.isFetching}
-          loading={createBill.isPending} onPress={save} />
+        <Text variant="caption" className="mt-4">{t(book ? 'order.hint' : 'bill.hint')}</Text>
+        <Button testID="bill-save" title={t(book ? 'order.book' : 'bill.save')} className="mt-3"
+          disabled={!ready || (!p && !offline) || preview.isFetching}
+          loading={createBill.isPending || bookOrder.isPending || convertDraft.isPending} onPress={save} />
       </ScrollView>
     </Screen>
   );

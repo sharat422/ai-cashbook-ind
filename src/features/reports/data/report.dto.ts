@@ -15,6 +15,7 @@ export interface ReportSummaryDto {
   income_total: number;
   credit_sales?: number;
   cash_sales?: number;
+  expiry_risk?: {batches: number; expired: number; value: string};
   expense_total: number;
   profit: number;
   income_count: number;
@@ -36,6 +37,8 @@ export function toReportSummary(dto: ReportSummaryDto): ReportSummary {
     incomeTotal: Number(dto.income_total ?? 0),
     creditSales: dto.credit_sales == null ? undefined : Number(dto.credit_sales),
     cashSales: dto.cash_sales == null ? undefined : Number(dto.cash_sales),
+    expiryRisk: dto.expiry_risk ? {batches: dto.expiry_risk.batches, expired: dto.expiry_risk.expired,
+      value: Number(dto.expiry_risk.value)} : undefined,
     expenseTotal: Number(dto.expense_total ?? 0),
     profit: Number(dto.profit ?? 0),
     incomeCount: dto.income_count ?? 0,

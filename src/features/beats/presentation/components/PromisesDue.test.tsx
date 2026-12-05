@@ -130,3 +130,16 @@ test('visit sheet: the promised amount starts as the dues and goes with the date
   expect(onSave).toHaveBeenCalledWith(expect.objectContaining({promiseAmount: 5000, promiseDate: expect.any(String)}));
   act(() => r.unmount());
 });
+
+test("day list: today's adherence so far, as the server counts it (W3)", async () => {
+  mockBeats = [{id: 'north', name: 'North', weekdays: [], assignedUserId: null, version: 1, assignments: [],
+    retailers: [retailer('kept', null)],
+    progress: {planned: 50, visited: 32, ordered: 24, adherence: '64', productive: '75', strike: '48'}}];
+  const r = await mount(<BeatDayListScreen navigation={{navigate: jest.fn()} as never} route={{params: {}} as never} />);
+  const seen = r.root.findAll(n => (n.type as unknown) === 'Text')
+    .map(n => [n.props.children].flat(Infinity).filter(x => typeof x === 'string' || typeof x === 'number').join(''))
+    .join(' | ');
+  expect(seen).toContain('Visited 32 of 50 · ordered 24');
+  expect(seen).toContain('Adherence 64% · productive 75% · strike 48%');
+  act(() => r.unmount());
+});

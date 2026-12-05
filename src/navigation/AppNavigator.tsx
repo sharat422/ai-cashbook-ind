@@ -36,6 +36,12 @@ import {BeatLedgerScreen} from '@features/beats/presentation/screens/BeatLedgerS
 import {VisitHistoryScreen} from '@features/beats/presentation/screens/VisitHistoryScreen';
 import {BeatPlanScreen} from '@features/beats/presentation/screens/BeatPlanScreen';
 import {BillScreen} from '@features/schemes/presentation/screens/BillScreen';
+import {OrderQueueScreen} from '@features/orders/presentation/screens/OrderQueueScreen';
+import {DriverDayScreen} from '@features/deliveries/presentation/screens/DriverDayScreen';
+import {DeliveryStatusScreen} from '@features/deliveries/presentation/screens/DeliveryStatusScreen';
+import {BeatAdherenceScreen} from '@features/reports/presentation/screens/BeatAdherenceScreen';
+import {ReorderScreen} from '@features/stock/presentation/screens/ReorderScreen';
+import {EveningOrdersScreen} from '@features/orders/presentation/screens/EveningOrdersScreen';
 import {BillDetailScreen} from '@features/schemes/presentation/screens/BillDetailScreen';
 import {GstInvoiceScreen} from '@features/gst/presentation/GstInvoiceScreen';
 import {SchemeFormScreen} from '@features/schemes/presentation/screens/SchemeFormScreen';
@@ -87,6 +93,12 @@ const Guarded = {
   AddCreditScreen: withPermission(AddCreditScreen, PERMISSIONS.ENTRY_CREATE),
   CustomerFormScreen: withPermission(CustomerFormScreen, PERMISSIONS.ENTRY_CREATE),
   BillScreen: withPermission(BillScreen, PERMISSIONS.ENTRY_CREATE),
+  OrderQueueScreen: withPermission(OrderQueueScreen, PERMISSIONS.ENTRY_CREATE),
+  DriverDayScreen: withPermission(DriverDayScreen, PERMISSIONS.ENTRY_CREATE),
+  DeliveryStatusScreen: withPermission(DeliveryStatusScreen, PERMISSIONS.DATA_VIEW),
+  BeatAdherenceScreen: withPermission(BeatAdherenceScreen, PERMISSIONS.REPORTS_VIEW),
+  ReorderScreen: withPermission(ReorderScreen, PERMISSIONS.DATA_VIEW),
+  EveningOrdersScreen: withPermission(EveningOrdersScreen, PERMISSIONS.ENTRY_CREATE),
   RequestPaymentScreen: withPermission(RequestPaymentScreen, PERMISSIONS.ENTRY_CREATE),
   CollectionAssistantScreen: withPermission(CollectionAssistantScreen, PERMISSIONS.ENTRY_CREATE),
   CashCounterScreen: withPermission(CashCounterScreen, PERMISSIONS.ENTRY_CREATE),
@@ -166,6 +178,12 @@ export function AppNavigator(): React.JSX.Element {
       <Stack.Screen name="StockHistory" component={StockHistoryScreen} />
       <Stack.Screen name="VanStock" component={VanStockScreen} />
       <Stack.Screen name="Bill" component={Guarded.BillScreen} />
+      <Stack.Screen name="OrderQueue" component={Guarded.OrderQueueScreen} />
+      <Stack.Screen name="DriverDay" component={Guarded.DriverDayScreen} />
+      <Stack.Screen name="DeliveryStatus" component={Guarded.DeliveryStatusScreen} />
+      <Stack.Screen name="BeatAdherence" component={Guarded.BeatAdherenceScreen} />
+      <Stack.Screen name="Reorder" component={Guarded.ReorderScreen} />
+      <Stack.Screen name="EveningOrders" component={Guarded.EveningOrdersScreen} />
       <Stack.Screen name="BillDetail" component={BillDetailScreen} />
       <Stack.Screen name="GstInvoice" component={GstInvoiceScreen} />
       <Stack.Screen name="Schemes" component={SchemesScreen} />

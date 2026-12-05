@@ -75,7 +75,20 @@ export type AppStackParamList = {
   StockCount: undefined;
   StockHistory: {itemId?: string; name?: string};
   VanStock: undefined;
-  Bill: {customer: {id: string; fullName: string}; beatId?: string};
+  /** book: book an order for the godown's queue instead of billing now (W1). */
+  Bill: {customer: {id: string; fullName: string}; beatId?: string; book?: boolean;
+    /** W6: booking the lines a person built from this WhatsApp draft. */
+    draftId?: string};
+  OrderQueue: undefined;
+  /** W2: a driver's day (theirs, or the owner opening one); DeliveryStatus: the owner's day by beat. */
+  DriverDay: {userId?: string; date?: string} | undefined;
+  DeliveryStatus: undefined;
+  /** W3: beat adherence, productive calls and strike rate by salesman, this week vs last. */
+  BeatAdherence: undefined;
+  /** W5: reorder suggestions and purchase orders. */
+  Reorder: undefined;
+  /** W6: WhatsApp orders pasted in, triaged into W1 orders. */
+  EveningOrders: undefined;
   BillDetail: {billId: string};
   Schemes: undefined;
   BulkStatements: undefined;

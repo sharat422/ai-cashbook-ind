@@ -87,13 +87,15 @@ export function SyncStatusScreen({navigation}: AppScreenProps<'SyncStatus'>): Re
     ...edits.map(q => ({key: `edit-${q.customerId}`, what: t('sync.kind.customerEdit'), detail: q.draft.fullName, error: q.lastError, weak: q.weakSignal})),
     ...stock.map(q => ({
       key: q.input.clientId,
-      what: q.op === 'bill' ? t('sync.kind.bill') : t('sync.kind.stock'),
+      what: q.op === 'bill' ? t('sync.kind.bill') : q.op === 'order' ? t('sync.kind.order') : t('sync.kind.stock'),
       detail: q.op === 'bill'
         ? `${q.itemName} · ${t('bill.queuedLines', {count: q.input.lines.length})}`
+        : q.op === 'order'
+        ? `${q.itemName} · ${t('order.queuedLines', {count: q.input.lines.length})}`
         : `${q.op === 'transfer' ? t('stock.action.transfer') : t(`stock.kind.${q.input.kind}` as TKey)} · ${q.itemName} · ${q.input.quantity}`,
       error: q.lastError,
       weak: q.weakSignal,
-      kind: q.op === 'bill' ? 'bill' as const : 'stock' as const,
+      kind: q.op === 'bill' ? 'bill' as const : q.op === 'order' ? 'order' as const : 'stock' as const,
       amount: null,
     })),
   ];

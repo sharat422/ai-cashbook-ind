@@ -120,7 +120,17 @@ export function BeatDayListScreen({route, navigation}: AppScreenProps<'BeatDayLi
         refreshControl={
           <RefreshControl refreshing={query.isRefetching} onRefresh={() => query.refetch()} />
         }>
-        <Text variant="title">{beatId ? beats[0]?.name : t('beats.todayTitle')}</Text>
+        <View className="flex-row items-center justify-between">
+          <Text variant="title" className="flex-1">{beatId ? beats[0]?.name : t('beats.todayTitle')}</Text>
+          <Pressable testID="open-orders" accessibilityRole="button" onPress={() => navigation.navigate('OrderQueue')}
+            className="rounded-xl bg-slate-100 px-3 py-2">
+            <Text className="text-sm font-semibold text-slate-800">📋 {t('order.queueShort')}</Text>
+          </Pressable>
+          <Pressable testID="open-deliveries" accessibilityRole="button" accessibilityLabel={t('day.title')}
+            onPress={() => navigation.navigate('DriverDay')} className="ml-2 rounded-xl bg-slate-100 px-3 py-2">
+            <Text className="text-sm font-semibold text-slate-800">🚚</Text>
+          </Pressable>
+        </View>
         {beats.length === 0 ? (
           <EmptyState icon="🗺️" title={t('beats.noBeatToday')} message={t('beats.noBeatTodayMsg')} />
         ) : null}
@@ -128,6 +138,18 @@ export function BeatDayListScreen({route, navigation}: AppScreenProps<'BeatDayLi
         {beats.map(beat => (
           <View key={beat.id} className="mt-6">
             {!beatId ? <Text variant="label">{beat.name}</Text> : null}
+            {beat.progress && beat.progress.planned > 0 ? (
+              <View testID={`progress-${beat.id}`} className="mt-2 rounded-xl bg-slate-900 px-3 py-2">
+                <Text className="text-sm font-semibold text-white">
+                  {t('adherence.visitedOf', {visited: beat.progress.visited, planned: beat.progress.planned,
+                    ordered: beat.progress.ordered})}
+                </Text>
+                <Text className="text-xs text-slate-300">
+                  {t('adherence.rates', {adherence: beat.progress.adherence, productive: beat.progress.productive,
+                    strike: beat.progress.strike})}
+                </Text>
+              </View>
+            ) : null}
             {beat.retailers.length === 0 ? (
               <Text variant="caption" className="mt-2">
                 {t('beats.noRetailers')}
@@ -192,12 +214,12 @@ export function BeatDayListScreen({route, navigation}: AppScreenProps<'BeatDayLi
                       {reasonLabel(t, reason)}
                     </Text>
                   ) : null}
-                  <View className="mt-3 flex-row" style={{gap: 8}}>
+                  <View className="mt-3 flex-row flex-wrap" style={{gap: 8}}>
                     <Pressable
                       testID={`collect-${r.customerId}`}
                       accessibilityRole="button"
                       onPress={() => setPaying({beatId: beat.id, retailer: r})}
-                      className="flex-1 items-center rounded-xl bg-green-50 py-2">
+                      className="grow basis-[45%] items-center rounded-xl bg-green-50 py-2">
                       <Text className="text-sm font-semibold text-green-800">
                         {t('beats.collect')}
                       </Text>
@@ -207,7 +229,7 @@ export function BeatDayListScreen({route, navigation}: AppScreenProps<'BeatDayLi
                       onPress={() =>
                         navigation.navigate('AddCredit', {customer: asCustomer(r), beatId: beat.id})
                       }
-                      className="flex-1 items-center rounded-xl bg-slate-100 py-2">
+                      className="grow basis-[45%] items-center rounded-xl bg-slate-100 py-2">
                       <Text className="text-sm font-semibold text-slate-800">
                         {t('beats.giveCredit')}
                       </Text>
@@ -220,8 +242,21 @@ export function BeatDayListScreen({route, navigation}: AppScreenProps<'BeatDayLi
                           beatId: beat.id,
                         })
                       }
-                      className="flex-1 items-center rounded-xl bg-amber-50 py-2">
+                      className="grow basis-[45%] items-center rounded-xl bg-amber-50 py-2">
                       <Text className="text-sm font-semibold text-amber-800">{t('bill.short')}</Text>
+                    </Pressable>
+                    <Pressable
+                      testID={`book-${r.customerId}`}
+                      accessibilityRole="button"
+                      onPress={() =>
+                        navigation.navigate('Bill', {
+                          customer: {id: r.customerId, fullName: r.fullName},
+                          beatId: beat.id,
+                          book: true,
+                        })
+                      }
+                      className="grow basis-[45%] items-center rounded-xl bg-blue-50 py-2">
+                      <Text className="text-sm font-semibold text-blue-800">{t('order.bookShort')}</Text>
                     </Pressable>
                   </View>
                 </Pressable>

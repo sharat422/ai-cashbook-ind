@@ -14,8 +14,8 @@ export const OUTCOMES: VisitOutcome[] = ['visited_ordered', 'visited_no_order', 
  *  in every language; "other" saves the typed text instead. */
 const REASONS: Record<VisitOutcome, string[]> = {
   visited_ordered: [],
-  visited_no_order: ['stock_enough', 'price_issue', 'owner_away', 'order_later', 'other'],
-  not_visited: ['shop_closed', 'no_time', 'owner_away', 'other'],
+  visited_no_order: ['stock_enough', 'price_issue', 'owner_away', 'order_later', 'refused', 'other'],
+  not_visited: ['shop_closed', 'no_time', 'owner_away', 'refused', 'other'],
 };
 
 export interface VisitOutcomeResult {

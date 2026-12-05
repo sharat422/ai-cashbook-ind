@@ -30,6 +30,7 @@ class ItemBody(BaseModel):
     # then changes only through purchases, sales, transfers and counts.
     stock_qty: float = 0.0
     low_stock_threshold: float | None = None
+    perishable: bool = False  # W4: purchases need an expiry date
 
 
 def _validated(body: ItemBody) -> dict:
@@ -68,8 +69,15 @@ def list_items(
 ) -> dict:
     """A page of the catalogue, by name. `q` searches the name (in whatever
     script it was typed) and the HSN/SAC code, ignoring case."""
+    if cursor and cursor.isdigit():
+        offset = int(cursor)
+    return catalogue_page(db, business, q or search, type, offset, limit)
+
+
+def catalogue_page(db: Session, business: Business, q: str | None, type: str | None, offset: int, limit: int) -> dict:
+    """One page of the catalogue (also what a salesman books from, without costs)."""
     base = select(Item).where(Item.business_id == business.id)
-    term = (q or search or "").strip()
+    term = (q or "").strip()
     if term:
         like = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         base = base.where(or_(Item.name.ilike(like, escape="\\"), Item.hsn_sac.ilike(like, escape="\\")))
@@ -77,8 +85,6 @@ def list_items(
         base = base.where(Item.type == type)
 
     total = db.scalar(select(func.count()).select_from(base.subquery()))
-    if cursor and cursor.isdigit():
-        offset = int(cursor)
     rows = db.scalars(
         base.order_by(Item.name.asc(), Item.id.asc()).offset(offset).limit(limit + 1)
     ).all()

@@ -127,6 +127,7 @@ def item_dto(m: Item) -> dict:
         "stock_qty": m.stock_qty,
         "low_stock_threshold": None if m.low_stock_threshold is None
         else float(m.low_stock_threshold),
+        "perishable": bool(m.perishable),
         "created_at": m.created_at,
     }
 

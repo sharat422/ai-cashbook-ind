@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..discards import refuse_if_discarded
+from .. import adherence
 from .. import beats as svc
 from ..calc import IST
 from ..database import get_db
@@ -49,7 +50,10 @@ class VisitBody(BaseModel):
 
 
 def _with_list(db: Session, beat: Beat) -> dict:
-    return {**svc.beat_dto_with_team(db, beat), "retailers": svc.day_list(db, beat)}
+    rows = svc.day_list(db, beat)
+    # W3: today so far — visited ÷ planned, ordered ÷ visited, ordered ÷ planned (the server's count).
+    progress = adherence.from_outcomes([r["today_visit"]["outcome"] if r["today_visit"] else None for r in rows])
+    return {**svc.beat_dto_with_team(db, beat), "retailers": rows, "progress": progress}
 
 
 def _claim_version(db: Session, beat: Beat, base_version: int | None = None) -> bool:

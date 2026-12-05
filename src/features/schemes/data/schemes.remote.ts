@@ -136,7 +136,9 @@ export interface Bill {
     /** The rate was typed on the bill, not the catalogue price. */
     rateChanged?: boolean;
     /** On the original, once that line was returned. */
-    returned?: boolean}[];
+    returned?: boolean;
+    /** How much of it has gone back so far (part returns, e.g. short at the door). */
+    returnedQty?: Qty}[];
   schemes: SchemeApplication[];
   /** cancelled | partly_returned (the original); a return points at what it reverses. */
   status?: 'cancelled' | 'partly_returned' | null;

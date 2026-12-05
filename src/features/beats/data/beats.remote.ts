@@ -86,6 +86,18 @@ export interface Beat {
   weekdays: number[];
   assignedUserId: string | null;
   retailers: BeatRetailer[];
+  /** W3: today so far, counted by the server (absent on an older cached copy). */
+  progress?: BeatProgress;
+}
+
+/** Visited ÷ planned (adherence), ordered ÷ visited (productive), ordered ÷ planned (strike): "64" = 64%. */
+export interface BeatProgress {
+  planned: number;
+  visited: number;
+  ordered: number;
+  adherence: string;
+  productive: string;
+  strike: string;
 }
 
 /** A past visit, with names, for the visit history screen. */
@@ -144,6 +156,7 @@ interface BeatDto {
   version?: number;
   weekdays: number[];
   assigned_user_id: string | null;
+  progress?: BeatProgress;
   assignments?: Array<{
     user_id: string; role: 'primary' | 'secondary'; name: string | null; mobile: string | null;
     valid_from: string; valid_to: string | null;
@@ -183,6 +196,7 @@ const toBeat = (d: BeatDto): Beat => ({
   name: d.name,
   weekdays: d.weekdays,
   assignedUserId: d.assigned_user_id,
+  progress: d.progress,
   retailers: d.retailers.map(r => ({
     customerId: r.customer_id,
     fullName: r.full_name,

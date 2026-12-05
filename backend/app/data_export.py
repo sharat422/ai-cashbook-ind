@@ -24,8 +24,8 @@ from .calc import today_iso
 from .models import (
     AccessLog, BankImport, BankLine, BankMatch, Beat, BeatAssignment, BeatRetailer, Bill, BillLine, BillSeries, Business,
     BusinessMember, CaTestResult, CashCount, CashDeposit, CreditNote, DailyClose, Customer, DiscardedEntry, TeamInvite, Supplier, Expense, GstInvoiceLine, GstInvoiceNumber, GstRateChangeLog, ImportLog,
-    Income, Item, ItemUnit, LedgerEntry, PaymentAllocation, StockMonthLock, RecurringExpense, Scheme, SchemeApplication, SchemeItem,
-    StatementEvent, StatementSchedule, StockLevel, StockMove, ReminderEvent, ReminderRule, SchemeClaim, UserNotification, Van, Visit,
+    Delivery, DriverDay, Income, Item, ItemUnit, LedgerEntry, Order, OrderDraft, OrderLine, PurchaseOrder, PurchaseOrderLine, PaymentAllocation, StockMonthLock, RecurringExpense, Scheme, SchemeApplication, SchemeItem,
+    StatementEvent, StatementSchedule, StockBatch, StockLevel, StockMove, ReminderEvent, ReminderRule, SchemeClaim, UserNotification, Van, Visit,
 )
 from .doc_i18n import ENGLISH, Tr
 from .doc_i18n import date as ldate
@@ -71,6 +71,8 @@ def sections(db: Session, business: Business) -> dict[str, list[dict]]:
     beat_ids = [b.id for b in beats]
     bills = by_business(Bill, Bill.date)
     bill_ids = [b.id for b in bills]
+    orders = by_business(Order, Order.ordered_at)
+    purchase_orders = by_business(PurchaseOrder, PurchaseOrder.created_at)
     schemes = by_business(Scheme)
     scheme_ids = [x.id for x in schemes]
 
@@ -95,6 +97,9 @@ def sections(db: Session, business: Business) -> dict[str, list[dict]]:
         "item_units": child(ItemUnit, ItemUnit.item_id, [i.id for i in items]),
         "stock_month_locks": by_business(StockMonthLock, StockMonthLock.month),
         "stock_levels": by_business(StockLevel),
+        "stock_batches": by_business(StockBatch),
+        "purchase_orders": purchase_orders,
+        "purchase_order_lines": child(PurchaseOrderLine, PurchaseOrderLine.order_id, [p.id for p in purchase_orders]),
         "stock_moves": by_business(StockMove, StockMove.created_at),
         "vans": by_business(Van, Van.created_at),
         "scheme_claims": by_business(SchemeClaim, SchemeClaim.created_at),
@@ -106,6 +111,11 @@ def sections(db: Session, business: Business) -> dict[str, list[dict]]:
         "bills": bills,
         "bill_lines": child(BillLine, BillLine.bill_id, bill_ids),
         "bill_series": by_business(BillSeries, BillSeries.financial_year),
+        "orders": orders,
+        "order_drafts": by_business(OrderDraft, OrderDraft.received_at),  # W6: WhatsApp orders as pasted
+        "deliveries": by_business(Delivery, Delivery.created_at),  # W2: proofs themselves stay in the app
+        "driver_days": by_business(DriverDay, DriverDay.day),
+        "order_lines": child(OrderLine, OrderLine.order_id, [o.id for o in orders]),
         "scheme_applications": by_business(SchemeApplication, SchemeApplication.date),
         "beats": beats,
         "beat_retailers": child(BeatRetailer, BeatRetailer.beat_id, beat_ids),

@@ -19,7 +19,7 @@ from .beats import assert_beat_access
 from .calc import recompute_customer, today_iso
 from .errors import AppError
 from .models import (BeatRetailer, Bill, BillLine, BillSeries, Business, Customer, Item, LedgerEntry, Scheme,
-                     SchemeApplication, SchemeItem, User)
+                     SchemeApplication, SchemeItem, StockMove, User)
 from .schemes import ZERO, ZERO_QTY, Rule, evaluate, evaluate_bill, money
 
 MAX_LINES = 200
@@ -206,7 +206,7 @@ def preview_dto(c: dict) -> dict:
 
 def save(db: Session, business: Business, user: User, role: str, *, customer_id: str, day: str,
          location: str, van_user_id: str | None, lines_in: list, client_id: str | None,
-         beat_id: str | None = None, queued: bool = False) -> Bill:
+         beat_id: str | None = None, queued: bool = False, order_id: str | None = None) -> Bill:
     # A retry of a bill already saved (a lost response, or the offline queue
     # syncing twice) returns that bill: one bill, one number.
     if client_id:
@@ -252,13 +252,13 @@ def save(db: Session, business: Business, user: User, role: str, *, customer_id:
     # One conditional UPDATE per item (stock.take: qty >= n or nothing), the
     # S2 race fix; CHECK (qty >= 0) backs it up. If any line is short the whole
     # bill is refused (422) and nothing commits — no partial bill, no number used.
-    for item_id, item in tracked.items():
-        stock.take(db, business, item, where, needed[item_id])
+    split = {item_id: stock.take(db, business, item, where, needed[item_id])  # soonest expiry first (W4)
+             for item_id, item in tracked.items()}
 
     bill = Bill(business_id=business.id, customer_id=customer.id, bill_number=number,
                 date=day, location=where[0], van_user_id=where[1], subtotal=c["subtotal"],
                 discount=c["discount"], total=c["total"], client_id=client_id,
-                created_by=user.id)
+                created_by=user.id, order_id=order_id)
     db.add(bill)
     db.flush()
     for ln in c["lines"]:
@@ -296,7 +296,7 @@ def save(db: Session, business: Business, user: User, role: str, *, customer_id:
             free_qty=ZERO_QTY, discount=off, value=off))
     for item_id, item in tracked.items():
         db.add(stock._move(business, item, where, "sale", -needed[item_id], day, user,
-                           group_id=bill.id, note=f"bill {bill.bill_number}"))
+                           group_id=bill.id, note=f"bill {bill.bill_number}", batches=stock.split_json(split[item_id])))
     if c["total"] > 0:
         entry = LedgerEntry(customer_id=customer.id, type="credit", amount=float(c["total"]),
                             date=day, invoice_number=bill.bill_number,
@@ -323,15 +323,26 @@ def save(db: Session, business: Business, user: User, role: str, *, customer_id:
     return bill
 
 
+def open_qty(ln: BillLine) -> Decimal:
+    """What's still on the customer from a bill line (not yet returned)."""
+    return ZERO_QTY if ln.returned else Decimal(ln.quantity) - Decimal(ln.returned_qty or 0)
+
+
 def cancel(db: Session, business: Business, user: User, bill_id: str, item_ids: list[str] | None,
-           day: str) -> Bill:
+           day: str, quantities: dict[str, Decimal] | None = None, commit: bool = True) -> Bill:
     """Cancel a bill, or return some of its lines (item_ids), by reversal —
     never an edit. A reversal bill with the lines negated points at the
     original; the goods (and those lines' free goods) go back to the place they
     came from; a 'bill_return' entry lowers what the retailer owes by the
     lines' net amount (less their line discount and their share of any bill
     discount); the scheme log gets 'reversed' rows so the report nets out. The
-    original is marked cancelled / partly_returned. Owner only (the router)."""
+    original is marked cancelled / partly_returned. Owner only (the router).
+
+    `quantities` ({item_id: qty}, W2: short at the door) returns part of a line
+    at its billed rate, with its line discount and bill-discount share in
+    proportion. Free goods stay with the retailer on a part return (they go
+    back only when a whole line is returned at once); schemes aren't re-checked
+    on what's kept. `commit=False`: the caller commits (with its own records)."""
     bill = db.get(Bill, bill_id)
     if bill is None or bill.business_id != business.id:
         raise _reject("Bill not found", 404)
@@ -339,12 +350,24 @@ def cancel(db: Session, business: Business, user: User, bill_id: str, item_ids: 
         raise _reject("This is a return; it can't be returned again.")
     stock.assert_open(db, business, day)
     lines = list(db.scalars(select(BillLine).where(BillLine.bill_id == bill.id)))
-    open_lines = [ln for ln in lines if not ln.returned]
+    open_lines = [ln for ln in lines if open_qty(ln) > 0]
     if not open_lines:
         raise _reject("This bill is already cancelled.")
+    if quantities:
+        item_ids = list(quantities)
     picked = open_lines if not item_ids else [ln for ln in open_lines if ln.item_id in set(item_ids)]
     if item_ids and len(picked) != len(set(item_ids)):
         raise _reject("Pick lines of this bill that haven't been returned yet.")
+    # How much of each picked line goes back: all that's open, or the quantity asked.
+    qty = {ln.item_id: open_qty(ln) for ln in picked}
+    for ln in picked:
+        if quantities:
+            q = stock.quantity(quantities[ln.item_id])
+            if q > qty[ln.item_id]:
+                raise _reject(f"Only {_qty(qty[ln.item_id])} of {ln.item_name} is left on this bill to return.")
+            qty[ln.item_id] = q
+    whole_line = {ln.item_id: qty[ln.item_id] == Decimal(ln.quantity) for ln in picked}  # returned at once
+    part = {ln.item_id: qty[ln.item_id] / Decimal(ln.quantity) for ln in picked}
     apps = list(db.scalars(select(SchemeApplication).where(SchemeApplication.bill_id == bill.id,
                                                            SchemeApplication.status == "applied")))
     line_app = {a.item_id: a for a in apps if a.item_id != WHOLE_BILL}
@@ -352,7 +375,8 @@ def cancel(db: Session, business: Business, user: User, bill_id: str, item_ids: 
     net = {ln.item_id: ln.amount - (line_app[ln.item_id].discount if ln.item_id in line_app else ZERO) for ln in lines}
     all_net = sum(net.values(), ZERO)
     share = {i: (money(whole.discount * n / all_net) if whole and all_net else ZERO) for i, n in net.items()}
-    refund = sum((net[ln.item_id] - share[ln.item_id] for ln in picked), ZERO)
+    refund = sum((money((net[ln.item_id] - share[ln.item_id]) * part[ln.item_id]) for ln in picked), ZERO)
+    gross = {ln.item_id: money(qty[ln.item_id] * Decimal(ln.rate)) for ln in picked}
 
     customer = db.get(Customer, bill.customer_id)
     where = (bill.location, bill.van_user_id)
@@ -360,29 +384,43 @@ def cancel(db: Session, business: Business, user: User, bill_id: str, item_ids: 
     rev = Bill(business_id=business.id, customer_id=bill.customer_id, bill_number=next_bill_number(db, business, day),
                date=day,
                location=bill.location, van_user_id=bill.van_user_id, reverses_id=bill.id,
-               subtotal=-sum((ln.amount for ln in picked), ZERO),
-               discount=-sum((ln.amount for ln in picked), ZERO) + refund, total=-refund, created_by=user.id)
+               subtotal=-sum(gross.values(), ZERO),
+               discount=-sum(gross.values(), ZERO) + refund, total=-refund, created_by=user.id)
     db.add(rev)
     db.flush()
     back: dict[str, Decimal] = {}
     for ln in picked:
-        ln.returned = True
+        q = qty[ln.item_id]
+        ln.returned_qty = Decimal(ln.returned_qty or 0) + q
+        ln.returned = ln.returned_qty >= Decimal(ln.quantity)
         db.add(BillLine(bill_id=rev.id, item_id=ln.item_id, item_name=ln.item_name, unit=ln.unit,
-                        quantity=-ln.quantity, rate=ln.rate, amount=-ln.amount, rate_changed=ln.rate_changed))
-        back[ln.item_id] = back.get(ln.item_id, ZERO_QTY) + ln.quantity
+                        quantity=-q, rate=ln.rate, amount=-gross[ln.item_id], rate_changed=ln.rate_changed))
+        back[ln.item_id] = back.get(ln.item_id, ZERO_QTY) + q
         a = line_app.get(ln.item_id)
         if a is not None:
-            if a.free_item_id and a.free_qty > 0:
-                back[a.free_item_id] = back.get(a.free_item_id, ZERO_QTY) + a.free_qty
-            db.add(_reversed(a, rev, day, ln.quantity))
+            if whole_line[ln.item_id]:
+                if a.free_item_id and a.free_qty > 0:
+                    back[a.free_item_id] = back.get(a.free_item_id, ZERO_QTY) + a.free_qty
+                db.add(_reversed(a, rev, day, q))
+            else:  # part of the line: its discount in proportion; the free goods stay
+                db.add(_reversed(a, rev, day, q, discount=money(a.discount * part[ln.item_id]),
+                                 value=money(a.value * part[ln.item_id])))
         if whole is not None and share[ln.item_id] > 0:
-            db.add(_reversed(whole, rev, day, ZERO_QTY, discount=share[ln.item_id], item=(ln.item_id, ln.item_name)))
+            db.add(_reversed(whole, rev, day, ZERO_QTY, discount=money(share[ln.item_id] * part[ln.item_id]),
+                             item=(ln.item_id, ln.item_name)))
     items = {i.id: i for i in db.scalars(select(Item).where(Item.id.in_(list(back)), Item.business_id == business.id,
                                                              Item.track_stock.is_(True)).order_by(Item.id))}
+    earlier = [r.id for r in db.scalars(select(Bill).where(Bill.reverses_id == bill.id, Bill.id != rev.id))]
     for item_id, item in items.items():
-        stock.put(db, business, item, where, back[item_id])
+        # Back into the batches it left from (less what earlier returns put back).
+        sold = db.scalars(select(StockMove).where(StockMove.group_id == bill.id, StockMove.item_id == item_id,
+                                                  StockMove.kind == "sale")).all()
+        before = db.scalars(select(StockMove).where(StockMove.group_id.in_(earlier), StockMove.item_id == item_id,
+                                                    StockMove.kind == "sale")).all() if earlier else []
+        parts = stock.returned_parts(db, list(sold), list(before), back[item_id])
+        stock.put(db, business, item, where, back[item_id], batches=parts)
         db.add(stock._move(business, item, where, "sale", back[item_id], day, user, group_id=rev.id,
-                           note=f"return of bill {bill.bill_number}"))
+                           note=f"return of bill {bill.bill_number}", batches=stock.split_json(parts)))
     if refund > 0:
         entry = LedgerEntry(customer_id=customer.id, type="payment", amount=float(refund), date=day,
                             payment_method="bill_return", invoice_number=rev.bill_number,
@@ -395,14 +433,18 @@ def cancel(db: Session, business: Business, user: User, bill_id: str, item_ids: 
     bill.status = "cancelled" if all(ln.returned for ln in lines) else "partly_returned"
     for item in items.values():
         stock._sync_total(db, business, item)
+    if not commit:
+        db.flush()
+        return rev
     db.commit()
     db.refresh(rev)
     return rev
 
 
 def _reversed(a: SchemeApplication, rev: Bill, day: str, qty: Decimal, *, discount: Decimal | None = None,
-              item: tuple[str, str] | None = None) -> SchemeApplication:
-    """The scheme log's mirror of an applied row, on the reversal bill."""
+              item: tuple[str, str] | None = None, value: Decimal | None = None) -> SchemeApplication:
+    """The scheme log's mirror of an applied row, on the reversal bill. With
+    `discount` (and `value`): part of it, and none of its free goods."""
     off = a.discount if discount is None else discount
     return SchemeApplication(
         business_id=a.business_id, bill_id=rev.id, customer_id=a.customer_id, date=day, scheme_id=a.scheme_id,
@@ -410,7 +452,7 @@ def _reversed(a: SchemeApplication, rev: Bill, day: str, qty: Decimal, *, discou
         item_name=a.item_name, status="reversed", reason=f"Return of bill (reverses {a.bill_id})",
         quantity=-qty, free_item_id=a.free_item_id, free_item_name=a.free_item_name,
         free_qty=-(a.free_qty if discount is None else ZERO_QTY), discount=-off,
-        value=-(a.value if discount is None else off), group_note=a.group_note)
+        value=-(a.value if discount is None else (off if value is None else value)), group_note=a.group_note)
 
 
 def bill_dto(db: Session, bill: Bill) -> dict:
@@ -427,7 +469,8 @@ def bill_dto(db: Session, bill: Bill) -> dict:
         "lines": [{"itemId": ln.item_id, "name": ln.item_name, "unit": ln.unit,
                    "quantity": _qty(ln.quantity), "rate": f"{ln.rate:.2f}",
                    "rateChanged": bool(ln.rate_changed),
-                   "amount": f"{ln.amount:.2f}", "returned": bool(ln.returned)} for ln in lines],
+                   "amount": f"{ln.amount:.2f}", "returned": bool(ln.returned),
+                   "returnedQty": _qty(Decimal(ln.returned_qty or 0) if not ln.returned else ln.quantity)} for ln in lines],
         "schemes": [application_dto(a) for a in apps],
     }
 
