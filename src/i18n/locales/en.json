@@ -1428,8 +1428,6 @@
   "yourData.draft.formats": "Formats: Excel (all your data), PDF (every customer’s balance; each customer’s statement and printable ledger from their statement screen) and a full backup file.",
   "yourData.draft.keep": "Export stays free and available even if you stop paying for a paid plan.",
   "yourData.draft.what": "Free to export: all your records — customers, credit sales, payments received, income and expenses.",
-  "yourData.draftBadge": "DRAFT — wording not approved yet",
-  "yourData.draftNote": "This text is a plain-language draft. The final approved wording will replace it. It is not part of the Terms.",
   "yourData.excel": "📊 All data (Excel)",
   "yourData.open": "📦 Your data (free export)",
   "yourData.ownerOnly": "The Excel and PDF exports are for the owner and accountant. Ask the owner.",

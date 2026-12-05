@@ -2183,8 +2183,6 @@
   "yourData.draft.formats": "Formats: Excel (saara data), PDF (har customer ka balance; har customer ka statement aur printable ledger unke statement screen se) aur ek complete backup file.",
   "yourData.draft.keep": "Export hamesha free rahega, bhale aap paid plan se hat jayen.",
   "yourData.draft.what": "Free export: sab records — customers, credit sale, payment mila, income aur kharcha.",
-  "yourData.draftBadge": "DRAFT — abhi approved nahi hua",
-  "yourData.draftNote": "Ye plain-language draft hai. Final approved wording iska jagah le lega. Ye Terms ka hissa nahi hai.",
   "yourData.excel": "📊 Sab data (Excel)",
   "yourData.open": "📦 Aapka data (free export)",
   "yourData.ownerOnly": "Excel aur PDF exports owner aur accountant ke liye hain. Owner se pucho.",
