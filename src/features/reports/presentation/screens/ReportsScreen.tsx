@@ -9,6 +9,7 @@ import {
   Screen,
   Skeleton,
   Text,
+  heroAmountSize,
 } from '@components/ui';
 import {isReportEmpty} from '@features/reports/domain/entities';
 import {
@@ -18,15 +19,16 @@ import {
 import {getReportTransactions} from '@features/reports/data/reportTransactions';
 import {useReportSummary} from '@features/reports/presentation/hooks/useReportSummary';
 import {useT, type TKey} from '@/i18n';
+import {categoryLabel} from '@/i18n/labels';
 import {useAuthStore} from '@store/auth.store';
 import {colors} from '@theme/colors';
 import {formatINR} from '@utils/currency';
-import {toISODate} from '@utils/date';
+import {nowIST, toISODate} from '@utils/date';
 
 type Preset = 'today' | 'week' | 'month' | 'quarter' | 'custom';
 
 function presetRange(p: Exclude<Preset, 'custom'>): {from: string; to: string} {
-  const now = new Date();
+  const now = nowIST(); // India's today, whatever the phone's time zone
   const y = now.getFullYear();
   const m = now.getMonth();
   const today = toISODate(now);
@@ -164,11 +166,10 @@ export function ReportsScreen(): React.JSX.Element {
                   {t('reports.netProfit')}
                 </Text>
                 <Text
-                  className={`mt-1 text-4xl font-bold ${
+                  className={`mt-1 ${heroAmountSize(formatINR(data.profit))} font-bold ${
                     data.profit >= 0 ? 'text-white' : 'text-red-300'
                   }`}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit>
+                  numberOfLines={1}>
                   {formatINR(data.profit)}
                 </Text>
                 <View className="mt-5 flex-row" style={{gap: 12}}>
@@ -190,6 +191,26 @@ export function ReportsScreen(): React.JSX.Element {
                   </View>
                 </View>
               </View>
+
+              {data.creditSales != null && data.cashSales != null ? (
+                <View testID="reports-sales" className="mt-4 rounded-2xl border border-border bg-white p-4" style={{gap: 8}}>
+                  <Text variant="label">{t('business.sales')}</Text>
+                  {([
+                    [categoryLabel(t, 'Credit sales'), data.creditSales],
+                    [t('reports.cashSales'), data.cashSales],
+                  ] as const).map(([label, amount]) => (
+                    <View key={label} className="flex-row justify-between">
+                      <Text className="text-sm text-slate-700">{label}</Text>
+                      <Text className="text-sm font-medium">{formatINR(amount)}</Text>
+                    </View>
+                  ))}
+                  <View className="flex-row justify-between border-t border-border pt-2">
+                    <Text className="text-sm font-semibold">{t('reports.totalSales')}</Text>
+                    <Text className="text-sm font-bold text-success">{formatINR(data.incomeTotal)}</Text>
+                  </View>
+                  <Text variant="caption">{t('reports.salesHint')}</Text>
+                </View>
+              ) : null}
 
               <CategoryTable
                 title={t('reports.incomeByCategory')}
@@ -254,7 +275,7 @@ function CategoryTable({
             <View key={r.category}>
               <View className="flex-row items-center justify-between">
                 <Text className="text-sm font-medium text-slate-900">
-                  {r.category}
+                  {categoryLabel(t, r.category)}
                 </Text>
                 <Text
                   className={`text-sm font-semibold ${

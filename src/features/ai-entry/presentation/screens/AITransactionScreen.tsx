@@ -27,15 +27,18 @@ import {useLiveVoice} from '@features/ai-entry/presentation/hooks/useLiveVoice';
 import {logError} from '@/services/diagnostics/errorLog.store';
 import type {Customer} from '@features/customers/domain/entities';
 import {
+  isUtrMissing,
   PAYMENT_METHODS,
-  PAYMENT_METHOD_LABEL,
   type PaymentMethod,
+  UTR_LENGTH,
+  utrDigits,
 } from '@features/customers/domain/ledger';
 import {useT} from '@/i18n';
+import {paymentMethodLabel} from '@/i18n/labels';
 import type {AppScreenProps} from '@navigation/types';
 import {colors} from '@theme/colors';
 import {formatINR} from '@utils/currency';
-import {toISODate} from '@utils/date';
+import {todayIST} from '@utils/date';
 
 export function AITransactionScreen({
   navigation,
@@ -70,12 +73,15 @@ export function AITransactionScreen({
   const [name, setName] = useState('');
   const [type, setType] = useState<ParsedType>('credit');
   const [amount, setAmount] = useState<number>(NaN);
-  const [date, setDate] = useState<string>(toISODate(new Date()));
+  // The item ("for groceries" → Groceries); saved at the start of the entry's note.
+  const [category, setCategory] = useState('');
+  const [date, setDate] = useState<string>(todayIST());
   const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [utr, setUtr] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Which review field the error belongs to, so it renders inline under it.
-  const [errorField, setErrorField] = useState<'name' | 'amount' | null>(null);
+  const [errorField, setErrorField] = useState<'name' | 'amount' | 'utr' | null>(null);
   const clearFieldError = () => {
     if (error) {
       setError(null);
@@ -91,7 +97,9 @@ export function AITransactionScreen({
     setName(result.customerName ?? '');
     setType(result.type);
     setAmount(result.amount ?? NaN);
-    setDate(result.date || toISODate(new Date()));
+    // "Sale" / "Payment" are only the server's defaults, not an item that was said.
+    setCategory(result.category && !['Sale', 'Payment'].includes(result.category) ? result.category : '');
+    setDate(result.date || todayIST());
   };
 
   const voice = useLiveVoice({
@@ -123,7 +131,7 @@ export function AITransactionScreen({
     setError(null);
     setCandidates(null);
     parse.mutate(
-      {text: text.trim(), today: toISODate(new Date())},
+      {text: text.trim(), today: todayIST()},
       {
         onSuccess: applyParsed,
         onError: err =>
@@ -146,7 +154,8 @@ export function AITransactionScreen({
         amount,
         date,
         paymentMethod: method,
-        notes: parsed ? `Voice/AI: ${parsed.rawText}` : undefined,
+        referenceNumber: type === 'payment' ? utr.trim() || undefined : undefined,
+        notes: [category.trim(), parsed ? `Voice/AI: ${parsed.rawText}` : ''].filter(Boolean).join(' · ') || undefined,
       });
       setBusy(false);
       Alert.alert(
@@ -194,6 +203,11 @@ export function AITransactionScreen({
       setErrorField('amount');
       return;
     }
+    if (type === 'payment' && isUtrMissing(method, utr)) {
+      setError(t('payments.utrRequired'));
+      setErrorField('utr');
+      return;
+    }
     setError(null);
     setErrorField(null);
     setBusy(true);
@@ -232,7 +246,7 @@ export function AITransactionScreen({
                 <Select
                   label={t('ai.voiceLanguage')}
                   value={voiceLanguageLabel(voiceLanguage)}
-                  options={VOICE_LANGUAGES.map(l => l.label)}
+                  options={VOICE_LANGUAGES.map(voiceLanguageLabel)}
                   onSelect={label => setVoiceLanguage(voiceLanguageByLabel(label))}
                 />
               </View>
@@ -246,7 +260,7 @@ export function AITransactionScreen({
                   recording ? 'bg-danger' : 'bg-primary'
                 }`}
                 style={{gap: 10, opacity: voiceBusy ? 0.6 : 1}}>
-                <Text className="text-2xl">{recording ? '⏹' : '🎤'}</Text>
+                {recording ? <Text className="text-2xl">⏹</Text> : null}
                 <Text className="text-base font-semibold text-white">
                   {voice.state === 'connecting'
                     ? t('common.loading')
@@ -347,18 +361,40 @@ export function AITransactionScreen({
                   />
                 </FormField>
 
+                <FormField label={t('form.category')}>
+                  <TextField testID="ai-category" value={category} onChangeText={setCategory} />
+                </FormField>
+
                 {type === 'payment' ? (
                   <FormField label={t('ai.paymentMethod')}>
                     <View className="flex-row flex-wrap" style={{gap: 8}}>
                       {PAYMENT_METHODS.map(m => (
                         <FilterChip
                           key={m}
-                          label={PAYMENT_METHOD_LABEL[m]}
+                          label={paymentMethodLabel(t, m)}
                           selected={method === m}
                           onPress={() => setMethod(m)}
                         />
                       ))}
                     </View>
+                  </FormField>
+                ) : null}
+
+                {type === 'payment' && method === 'upi' ? (
+                  <FormField
+                    label={t('payments.utrLabel')}
+                    required
+                    error={errorField === 'utr' ? error : null}>
+                    <TextField
+                      value={utr}
+                      onChangeText={v => {
+                        setUtr(utrDigits(v));
+                        clearFieldError();
+                      }}
+                      keyboardType="number-pad"
+                      maxLength={UTR_LENGTH}
+                      error={errorField === 'utr' ? error : null}
+                    />
                   </FormField>
                 ) : null}
 

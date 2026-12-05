@@ -9,7 +9,7 @@ import {
   validateIncomeDraft,
   type IncomeFieldErrors,
 } from '@features/income/domain/validation';
-import {toISODate} from '@utils/date';
+import {todayIST} from '@utils/date';
 
 interface FormValues {
   amount: number;
@@ -22,7 +22,7 @@ interface FormValues {
 const initialValues = (): FormValues => ({
   amount: NaN,
   category: null,
-  date: toISODate(new Date()),
+  date: todayIST(),
   notes: '',
   attachment: null,
 });
@@ -32,8 +32,8 @@ const initialValues = (): FormValues => ({
  * the use case enforces, but errors only surface for fields the user has
  * touched (or after a submit attempt) to avoid shouting on first render.
  */
-export function useIncomeForm() {
-  const [values, setValues] = useState<FormValues>(initialValues);
+export function useIncomeForm(start?: Partial<FormValues>) {
+  const [values, setValues] = useState<FormValues>(() => ({...initialValues(), ...start}));
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
@@ -83,6 +83,7 @@ export function useIncomeForm() {
     setField,
     draft,
     errors: visibleErrors,
+    allErrors,
     isValid,
     markSubmitAttempted: () => setSubmitAttempted(true),
     reset,

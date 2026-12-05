@@ -1,3 +1,5 @@
+import {ApiError} from '@api/client';
+import {useMutation, useQueryClient} from '@tanstack/react-query';
 import React, {useMemo, useState} from 'react';
 import {
   ActivityIndicator,
@@ -17,12 +19,16 @@ import {
   Screen,
   SuccessOverlay,
   Text,
+  heroAmountSize,
 } from '@components/ui';
+import {usePermissions} from '@features/auth/hooks';
+import {PERMISSIONS} from '@features/auth/rbac';
 import type {LedgerEntryView} from '@features/customers/domain/ledger';
 import {
   ReceivePaymentSheet,
   RiskInsightCard,
   StatusBadge,
+  LEDGER_LIST_WINDOW,
   TimelineItem,
   type ReceivePaymentInput,
 } from '@features/customers/presentation/components';
@@ -33,11 +39,9 @@ import {
   useRiskPrediction,
 } from '@features/customers/presentation/hooks';
 import {CreditLimitSheet} from '@features/customer-intel/presentation/components/CreditLimitSheet';
-import {
-  creditLimitStatus,
-  useCreditLimit,
-  useCreditLimitStore,
-} from '@features/customer-intel/store/creditLimit.store';
+import {creditLimitStatus} from '@features/customer-intel/store/creditLimit.store';
+import {customerRemote} from '@features/customers/data/customer.remote';
+import {CUSTOMERS_KEY} from '@features/customers/presentation/hooks/useCustomers';
 import {useConnectivity} from '@features/income/presentation/hooks';
 import {SendReminderSheet} from '@features/reminders/presentation/components';
 import {useT, type TKey} from '@/i18n';
@@ -58,6 +62,9 @@ export function CustomerProfileScreen({
   navigation,
   route,
 }: AppScreenProps<'CustomerProfile'>): React.JSX.Element {
+  const {can} = usePermissions();
+  const canAdd = can(PERMISSIONS.ENTRY_CREATE);
+  const canEdit = can(PERMISSIONS.ENTRY_EDIT);
   const t = useT();
   const {customer} = route.params;
   const ledgerQuery = useCustomerLedger(customer.id);
@@ -70,9 +77,32 @@ export function CustomerProfileScreen({
   const [limitOpen, setLimitOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
 
-  const creditLimit = useCreditLimit(customer.id);
-  const setCreditLimit = useCreditLimitStore(s => s.setLimit);
-  const clearCreditLimit = useCreditLimitStore(s => s.clearLimit);
+  const queryClient = useQueryClient();
+  const [creditLimit, setCreditLimitValue] = useState(customer.creditLimit);
+  const [limitVersion, setLimitVersion] = useState(customer.creditLimitVersion ?? 0);
+  const saveLimit = useMutation({
+    mutationFn: (amount: number | null) => customerRemote.setCreditLimit(customer.id, amount, limitVersion),
+    onSuccess: updated => {
+      setCreditLimitValue(updated.creditLimit);
+      setLimitVersion(updated.creditLimitVersion ?? 0);
+      setLimitOpen(false);
+      queryClient.invalidateQueries({queryKey: [CUSTOMERS_KEY]});
+    },
+    onError: async err => {
+      // Changed on another device first: the server's limit wins, and we say so.
+      if (err instanceof ApiError && err.status === 409) {
+        const fresh = await customerRemote.getById(customer.id).catch(() => null);
+        if (fresh) {
+          setCreditLimitValue(fresh.creditLimit);
+          setLimitVersion(fresh.creditLimitVersion ?? 0);
+        }
+        setLimitOpen(false);
+        Alert.alert(t('customers.limitChangedTitle'), err.message);
+        return;
+      }
+      Alert.alert(t('form.couldNotSave'), err.message);
+    },
+  });
   const businessName = useAuthStore(s => s.business?.businessName);
 
   const ledger = ledgerQuery.data;
@@ -135,11 +165,10 @@ export function CustomerProfileScreen({
           {t('customers.outstanding')}
         </Text>
         <Text
-          className={`mt-2 text-4xl font-bold ${
+          className={`mt-2 ${heroAmountSize(formatINR(Math.max(outstanding, 0)))} font-bold ${
             status === 'no-dues' ? 'text-white' : style.amount
           }`}
-          numberOfLines={1}
-          adjustsFontSizeToFit>
+          numberOfLines={1}>
           {formatINR(Math.max(outstanding, 0))}
         </Text>
         <View className="mt-4 flex-row" style={{gap: 12}}>
@@ -181,12 +210,13 @@ export function CustomerProfileScreen({
         </View>
       ) : null}
 
-      {/* Primary actions */}
+      {/* Primary actions — hidden for read-only roles (accountant) */}
+      {canAdd ? (
       <View className="mt-5 flex-row" style={{gap: 12}}>
         <ActionButton
           label={t('customers.addCredit')}
           tone="credit"
-          onPress={() => navigation.navigate('AddCredit', {customer})}
+          onPress={() => navigation.navigate('AddCredit', {customer: {...customer, creditLimit}})}
         />
         <ActionButton
           label={t('customers.receivePayment')}
@@ -194,40 +224,67 @@ export function CustomerProfileScreen({
           onPress={() => setPaymentOpen(true)}
         />
       </View>
+      ) : null}
 
       {/* Secondary actions */}
       <View className="mt-3 flex-row flex-wrap" style={{gap: 8}}>
-        <SecondaryAction
-          label={t('customers.request')}
-          onPress={() => navigation.navigate('RequestPayment', {customer})}
-        />
-        <SecondaryAction
-          label={t('customers.reminder')}
-          onPress={() => setReminderOpen(true)}
-        />
+        {canAdd ? (
+          <SecondaryAction
+            label={t('customers.request')}
+            onPress={() => navigation.navigate('RequestPayment', {customer})}
+          />
+        ) : null}
+        {canAdd ? (
+          <SecondaryAction
+            label={t('customers.reminder')}
+            onPress={() => setReminderOpen(true)}
+          />
+        ) : null}
         <SecondaryAction
           label={t('customers.statement')}
           onPress={() => navigation.navigate('CustomerStatement', {customer})}
         />
+        {canAdd ? (
+          <SecondaryAction
+            label={t('customers.collect')}
+            onPress={() =>
+              navigation.navigate('CollectionAssistant', {
+                name: customer.fullName,
+                mobile: customer.mobile,
+                amount: Math.max(outstanding, 0),
+                daysOverdue,
+                relationshipScore,
+              })
+            }
+          />
+        ) : null}
+        {canAdd ? (
+          <SecondaryAction
+            label={t('bill.new')}
+            onPress={() => navigation.navigate('Bill', {customer: {id: customer.id, fullName: customer.fullName}})}
+          />
+        ) : null}
         <SecondaryAction
-          label={t('customers.collect')}
+          label={t('schemes.log')}
           onPress={() =>
-            navigation.navigate('CollectionAssistant', {
-              name: customer.fullName,
-              mobile: customer.mobile,
-              amount: Math.max(outstanding, 0),
-              daysOverdue,
-              relationshipScore,
-            })
+            navigation.navigate('SchemeReport', {customerId: customer.id, customerName: customer.fullName})
           }
         />
+        {canEdit ? (
+          <SecondaryAction
+            label={t('customers.limit')}
+            onPress={() => setLimitOpen(true)}
+          />
+        ) : null}
+        {canEdit ? (
+          <SecondaryAction
+            label={t('customers.edit')}
+            onPress={() => navigation.navigate('CustomerForm', {customer})}
+          />
+        ) : null}
         <SecondaryAction
-          label={t('customers.limit')}
-          onPress={() => setLimitOpen(true)}
-        />
-        <SecondaryAction
-          label={t('customers.edit')}
-          onPress={() => navigation.navigate('CustomerForm', {customer})}
+          label={t('visits.forShop')}
+          onPress={() => navigation.navigate('VisitHistory', {customerId: customer.id, title: customer.fullName})}
         />
         <SecondaryAction
           label={t('customers.call')}
@@ -332,10 +389,13 @@ export function CustomerProfileScreen({
   return (
     <Screen scroll={false}>
       <FlatList
+        {...LEDGER_LIST_WINDOW}
         data={entries}
         keyExtractor={item => item.id}
         renderItem={({item, index}) => (
-          <TimelineItem entry={item} isLast={index === entries.length - 1} />
+          <TimelineItem entry={item} isLast={index === entries.length - 1} customerId={customer.id}
+            onOpenBill={billId => navigation.navigate('BillDetail', {billId})}
+            onOpenInvoice={entry => navigation.navigate('GstInvoice', {customer, entry})} />
         )}
         ListHeaderComponent={ListHeader}
         showsVerticalScrollIndicator={false}
@@ -367,6 +427,7 @@ export function CustomerProfileScreen({
         offline={!online}
         onClose={() => setPaymentOpen(false)}
         onSubmit={onReceivePayment}
+        customerId={customer.id}
       />
 
       <SuccessOverlay
@@ -393,14 +454,8 @@ export function CustomerProfileScreen({
         current={creditLimit}
         customerName={customer.fullName}
         onClose={() => setLimitOpen(false)}
-        onSave={amt => {
-          setCreditLimit(customer.id, amt);
-          setLimitOpen(false);
-        }}
-        onRemove={() => {
-          clearCreditLimit(customer.id);
-          setLimitOpen(false);
-        }}
+        onSave={amt => saveLimit.mutate(amt)}
+        onRemove={() => saveLimit.mutate(null)}
       />
     </Screen>
   );

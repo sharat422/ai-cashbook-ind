@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # Ask AI chatbot (app/chatbot): model for the tool-calling loop and the cap
     # on tokens the model may generate per LLM call.
     chatbot_model: str = "gpt-4o-mini"
+    # Telugu/Tamil/Malayalam: gpt-4o-mini made factual errors in words there
+    # ("no debt" for a customer who owes, wrong dates); gpt-4o did not.
+    chatbot_model_regional: str = "gpt-4o"
     chatbot_max_tokens: int = 300
     # v1 limits per merchant (business): questions per rolling hour, and Muse
     # seconds per IST day for Ask AI voice (voice entry is not capped).
@@ -61,6 +64,28 @@ class Settings(BaseSettings):
     whatsapp_api_version: str = "v21.0"
     # Country code prepended to bare 10-digit recipients (India by default).
     whatsapp_default_country_code: str = "91"
+    # Server-sent statements (ST1): only Meta's approved UTILITY template, by
+    # name. Blank, or not APPROVED in the WhatsApp Business account = server
+    # sends stay off and the app opens WhatsApp on the owner's phone instead.
+    whatsapp_business_account_id: str = ""
+    whatsapp_statement_template: str = ""
+    # The Firebase project's service-account key (JSON), for OS push (app/push.py). Blank: push off.
+    fcm_service_account: str = ""
+    whatsapp_template_language: str = "en"
+    # Delivery statuses come back on the webhook: Meta signs them with the
+    # app secret; the verify token answers Meta's subscribe check.
+    whatsapp_app_secret: str = ""
+    whatsapp_verify_token: str = ""
+    # The hourly job that runs monthly statement schedules (ST7) sends this.
+    cron_secret: str = ""
+
+    # Email (AC2: accountant invites by email). Without a host and a From
+    # address, email invites are refused (503) instead of half-made.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = ""
 
     cors_origins: str = "*"
 

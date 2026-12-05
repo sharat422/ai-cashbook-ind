@@ -3,8 +3,9 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import type {Role} from '@features/auth/rbac';
 import {teamRemote} from '@features/team/data/team.remote';
 
-export function useTeam() {
-  return useQuery({queryKey: ['team'], queryFn: teamRemote.list});
+/** `enabled` false: don't ask (only the owner may list the team). */
+export function useTeam(enabled = true) {
+  return useQuery({queryKey: ['team'], queryFn: teamRemote.list, enabled});
 }
 
 export function useTeamMutations() {
@@ -12,8 +13,8 @@ export function useTeamMutations() {
   const invalidate = () => qc.invalidateQueries({queryKey: ['team']});
 
   const add = useMutation({
-    mutationFn: ({mobile, role}: {mobile: string; role: Role}) =>
-      teamRemote.add(mobile, role),
+    mutationFn: ({mobile, role, name}: {mobile: string; role: Role; name?: string}) =>
+      teamRemote.add(mobile, role, name),
     onSuccess: invalidate,
   });
   const updateRole = useMutation({
@@ -26,5 +27,9 @@ export function useTeamMutations() {
     onSuccess: invalidate,
   });
 
-  return {add, updateRole, remove};
+  const rename = useMutation({
+    mutationFn: ({userId, name}: {userId: string; name: string}) => teamRemote.rename(userId, name),
+    onSuccess: invalidate,
+  });
+  return {add, updateRole, remove, rename};
 }

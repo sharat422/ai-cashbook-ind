@@ -1,6 +1,9 @@
 """Self-service data rights (DPDP): export everything, and delete the account.
 
 - GET  /account/export  — the user's full data as JSON (right to access/port).
+- GET  /account/export.xlsx, /account/balances.pdf — the current business's
+                          data as Excel / a balances PDF ("Your data" screen).
+                          Free on every plan: no plan or payment check, ever.
 - DELETE /account       — hard-delete the user and everything they own, after an
                           explicit typed confirmation, and log the deletion for
                           our compliance record (right to erasure).
@@ -11,15 +14,30 @@ Business-profile correction lives in auth.py (PATCH /businesses/me).
 import json
 from collections import defaultdict
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import data_export
+from ..calc import today_iso
 from ..database import get_db
+from ..deps import require
+from ..doc_i18n import LANGUAGES, Tr, translator
+from ..gst_reports import XLSX
+from ..rbac import REPORTS_EXPORT
 from ..models import (
     AccountDeletionLog,
     AiDecision,
+    BankImport,
+    BankLine,
+    Bill,
+    BillLine,
+    GstRateChangeLog,
+    Beat,
+    BeatRetailer,
+    Visit,
     Business,
     BusinessMember,
     Customer,
@@ -27,10 +45,32 @@ from ..models import (
     Feedback,
     Income,
     Item,
+    ItemUnit,
+    StockMonthLock,
     LedgerEntry,
     RecurringExpense,
+    Scheme,
+    SchemeApplication,
+    SchemeItem,
+    StatementEvent,
+    StatementLink,
+    StockMove,
     User,
     now_iso,
+    AccessLog,
+    BankMatch,
+    BeatAssignment,
+    CashCount,
+    CaTestResult,
+    CashDeposit,
+    CreditNote,
+    Supplier,
+    GstInvoiceLine,
+    GstInvoiceNumber,
+    ImportLog,
+    PaymentAllocation,
+    PaymentUtr,
+    StockLevel,
 )
 from ..security import get_current_user
 from ..serializers import (
@@ -60,7 +100,7 @@ def export_account(
 ) -> dict:
     """Everything we hold for this user, as portable JSON."""
     out: dict = {
-        "schema_version": 1,
+        "schema_version": 2,
         "exported_at": now_iso(),
         "account": {
             "id": user.id,
@@ -82,6 +122,8 @@ def export_account(
             else []
         )
         out["businesses"].append({
+            # Every table, from the one shared builder (also behind the Excel export).
+            "all_tables": data_export.sections(db, b),
             "business": business_dto(b),
             "incomes": [income_dto(x) for x in db.scalars(
                 select(Income).where(Income.business_id == b.id)).all()],
@@ -101,6 +143,40 @@ def export_account(
             ],
         })
     return out
+
+
+def _download(data: bytes, media_type: str, name: str) -> Response:
+    return Response(data, media_type=media_type,
+                    headers={"Content-Disposition": f'attachment; filename="{name}"',
+                             "Cache-Control": "no-store"})
+
+
+def _owner_language(lang: str | None) -> Tr:
+    """The app sends the owner's language (TE5). Reviewed strings only, English
+    where none; an older app (no `lang`) or an unknown one gets English, as before."""
+    return translator(lang if lang in LANGUAGES else "en")
+
+
+@router.get("/account/export.xlsx")
+def export_workbook(
+    lang: str | None = Query(None, max_length=10),
+    business: Business = Depends(require(REPORTS_EXPORT)),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Customers, ledger, income and expenses in one Excel file."""
+    return _download(data_export.workbook(db, business, _owner_language(lang)), XLSX,
+                     f"Bolcash_data_{today_iso()}.xlsx")
+
+
+@router.get("/account/balances.pdf")
+def export_balances(
+    lang: str | None = Query(None, max_length=10),
+    business: Business = Depends(require(REPORTS_EXPORT)),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Every customer's balance, printable."""
+    return _download(data_export.balances_pdf(db, business, _owner_language(lang)), "application/pdf",
+                     f"Bolcash_balances_{today_iso()}.pdf")
 
 
 class DeleteAccountBody(BaseModel):
@@ -132,11 +208,56 @@ def delete_account(
         ]
         # Children first, then parents — explicit so it works regardless of
         # whether the DB enforces ON DELETE CASCADE (SQLite often doesn't).
+        beat_ids = [b.id for b in db.scalars(
+            select(Beat).where(Beat.business_id.in_(biz_ids))).all()]
+        counts["bank_matches"] += db.query(BankMatch).filter(
+            BankMatch.business_id.in_(biz_ids)).delete(synchronize_session=False)
+        counts["cash_deposits"] += db.query(CashDeposit).filter(
+            CashDeposit.business_id.in_(biz_ids)).delete(synchronize_session=False)
+        counts["suppliers"] += db.query(Supplier).filter(
+            Supplier.business_id.in_(biz_ids)).delete(synchronize_session=False)
+        counts["ca_test_results"] += db.query(CaTestResult).filter(
+            CaTestResult.business_id.in_(biz_ids)).delete(synchronize_session=False)
+        counts["credit_notes"] += db.query(CreditNote).filter(
+            CreditNote.business_id.in_(biz_ids)).delete(synchronize_session=False)
+        counts["bank_lines"] += db.query(BankLine).filter(
+            BankLine.business_id.in_(biz_ids)).delete(synchronize_session=False)
+        counts["bank_imports"] += db.query(BankImport).filter(
+            BankImport.business_id.in_(biz_ids)).delete(synchronize_session=False)
+        counts["visits"] += db.query(Visit).filter(
+            Visit.business_id.in_(biz_ids)).delete(synchronize_session=False)
+        if beat_ids:
+            counts["beat_assignments"] += db.query(BeatAssignment).filter(
+                BeatAssignment.beat_id.in_(beat_ids)).delete(synchronize_session=False)
+            counts["beat_retailers"] += db.query(BeatRetailer).filter(
+                BeatRetailer.beat_id.in_(beat_ids)).delete(synchronize_session=False)
+        counts["beats"] += db.query(Beat).filter(
+            Beat.business_id.in_(biz_ids)).delete(synchronize_session=False)
+        # Rows that point at ledger entries go first (no SQLite cascade).
+        for model in (PaymentUtr, GstInvoiceNumber, PaymentAllocation):
+            counts[model.__tablename__] += db.query(model).filter(
+                model.business_id.in_(biz_ids)).delete(synchronize_session=False)
         if cust_ids:
+            counts["gst_invoice_lines"] += db.query(GstInvoiceLine).filter(GstInvoiceLine.entry_id.in_(
+                select(LedgerEntry.id).where(LedgerEntry.customer_id.in_(cust_ids)))).delete(synchronize_session=False)
             counts["ledger_entries"] += db.query(LedgerEntry).filter(
                 LedgerEntry.customer_id.in_(cust_ids)
             ).delete(synchronize_session=False)
-        for model in (Income, Expense, Item, RecurringExpense, Customer, AiDecision):
+        item_ids = select(Item.id).where(Item.business_id.in_(biz_ids))
+        counts["stock_month_locks"] += db.query(StockMonthLock).filter(
+            StockMonthLock.business_id.in_(biz_ids)).delete(synchronize_session=False)
+        counts["item_units"] += db.query(ItemUnit).filter(
+            ItemUnit.item_id.in_(item_ids)).delete(synchronize_session=False)
+        bill_ids = [b.id for b in db.scalars(select(Bill).where(Bill.business_id.in_(biz_ids))).all()]
+        scheme_ids = [x.id for x in db.scalars(select(Scheme).where(Scheme.business_id.in_(biz_ids))).all()]
+        if bill_ids:
+            counts["bill_lines"] += db.query(BillLine).filter(
+                BillLine.bill_id.in_(bill_ids)).delete(synchronize_session=False)
+        if scheme_ids:
+            counts["scheme_items"] += db.query(SchemeItem).filter(
+                SchemeItem.scheme_id.in_(scheme_ids)).delete(synchronize_session=False)
+        for model in (StatementLink, StatementEvent, SchemeApplication, Bill, Scheme, GstRateChangeLog, StockMove, StockLevel, ImportLog, AccessLog, CashCount, Income, Expense, Item, RecurringExpense, Customer,
+                      AiDecision):
             counts[model.__tablename__] += db.query(model).filter(
                 model.business_id.in_(biz_ids)
             ).delete(synchronize_session=False)

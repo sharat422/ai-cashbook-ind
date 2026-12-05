@@ -16,6 +16,7 @@ export const PERMISSIONS = {
   REPORTS_EXPORT: 'reports.export',
   SETTINGS_MANAGE: 'settings.manage',
   TEAM_MANAGE: 'team.manage',
+  BEATS_MANAGE: 'beats.manage',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -24,9 +25,8 @@ const ALL: Permission[] = Object.values(PERMISSIONS);
 
 const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   owner: new Set(ALL),
+  // Read-only: view ledgers, ageing, daily close, GST reports; export for the CA.
   accountant: new Set<Permission>([
-    PERMISSIONS.ENTRY_CREATE,
-    PERMISSIONS.ENTRY_EDIT,
     PERMISSIONS.DATA_VIEW,
     PERMISSIONS.REPORTS_VIEW,
     PERMISSIONS.REPORTS_EXPORT,
@@ -41,8 +41,3 @@ export function roleCan(role: Role | undefined | null, permission: Permission): 
   return ROLE_PERMISSIONS[role]?.has(permission) ?? false;
 }
 
-export const ROLE_LABEL: Record<Role, string> = {
-  owner: 'Owner',
-  accountant: 'Accountant',
-  staff: 'Staff',
-};

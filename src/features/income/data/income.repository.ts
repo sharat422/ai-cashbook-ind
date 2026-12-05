@@ -1,3 +1,5 @@
+import {NetworkError, WeakSignalError} from '@api/client';
+import {singleFlight} from '@utils/singleFlight';
 import {connectivity} from '@/services/network/connectivity';
 import type {Income, IncomeDraft} from '@features/income/domain/entities';
 import type {
@@ -32,20 +34,19 @@ export const incomeRepository: IncomeRepository = {
   async create(draft: IncomeDraft): Promise<Income> {
     const localId = makeLocalId();
     const createdAt = new Date().toISOString();
-    const online = await connectivity.isOnline();
-
-    if (online) {
-      try {
-        const income = await incomeRemote.create(draft, localId);
-        incomeLocal.addEntry(income);
-        return income;
-      } catch {
-        // Network blipped mid-request — fall through to the offline path so the
-        // entry is never lost.
-      }
+    let weakSignal = false;
+    try {
+      await connectivity.beforeSave();
+      const income = await incomeRemote.create(draft, localId);
+      incomeLocal.addEntry(income);
+      return income;
+    } catch (err) {
+      // Offline, weak signal, or the network blipped mid-request: fall through
+      // to the offline path so the entry is never lost.
+      weakSignal = err instanceof WeakSignalError;
     }
 
-    const pending: PendingIncome = {localId, draft, createdAt, retryCount: 0};
+    const pending: PendingIncome = {localId, draft, createdAt, retryCount: 0, ...(weakSignal ? {weakSignal} : {})};
     incomeLocal.enqueue(pending);
     const optimistic = pendingToEntry(pending);
     incomeLocal.addEntry(optimistic);
@@ -56,7 +57,7 @@ export const incomeRepository: IncomeRepository = {
     return incomeLocal.getQueue();
   },
 
-  async syncPending(): Promise<{synced: number; failed: number}> {
+  syncPending: singleFlight(async (): Promise<{synced: number; failed: number}> => {
     const queue = incomeLocal.getQueue();
     if (queue.length === 0) return {synced: 0, failed: 0};
     if (!(await connectivity.isOnline())) return {synced: 0, failed: 0};
@@ -74,6 +75,8 @@ export const incomeRepository: IncomeRepository = {
           incomeLocal.removeFromQueue(item.localId);
           synced += 1;
         } catch (err) {
+          // Offline again: stop and keep the rest as pending (not "failed").
+          if (err instanceof NetworkError) break;
           incomeLocal.markFailed(
             item.localId,
             err instanceof Error ? err.message : 'Sync failed',
@@ -87,5 +90,5 @@ export const incomeRepository: IncomeRepository = {
     }
 
     return {synced, failed};
-  },
+  }),
 };

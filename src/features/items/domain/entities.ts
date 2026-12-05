@@ -15,7 +15,8 @@ export const ITEM_UNITS = [
 ] as const;
 
 /** Standard Indian GST slabs. */
-export const GST_RATES = [0, 5, 12, 18, 28] as const;
+/** GST 2.0 slabs (from 22 Sep 2025); 12% and 28% have ended. */
+export const GST_RATES = [0, 5, 18, 40] as const;
 
 export type ItemType = 'product' | 'service';
 
@@ -28,10 +29,14 @@ export interface ItemDraft {
   unit?: string | null;
   /** HSN (goods) or SAC (services) code. */
   hsnSac?: string | null;
-  /** GST rate percentage (0/5/12/18/28). */
+  /** GST rate percentage (0, 5, 18 or 40; 12 only for the brick/tile HSNs, gst.ts keeps12Percent). */
   gstRate: number;
   trackStock: boolean;
+  /** Opening stock when creating (goes into the godown). After that the
+   *  server keeps it as the total of godown + vans; the item form can't set it. */
   stockQty: number;
+  /** Low-stock alert below this total; null = no alert. */
+  lowStockThreshold?: number | null;
 }
 
 export interface Item extends ItemDraft {

@@ -1,8 +1,12 @@
+import type {BankLine, CashDeposit, Collection} from '@features/reconciliation/data/reconciliation.remote';
+import type {Scheme} from '@features/schemes/data/schemes.remote';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
 import type {Customer} from '@features/customers/domain/entities';
+import type {LedgerEntry} from '@features/customers/domain/ledger';
 import type {ExpenseCategory} from '@features/expense/domain/entities';
 import type {Item} from '@features/items/domain/entities';
+import type {EntryDetail} from '@features/transactions/domain/entities';
 import type {RecurringExpense} from '@features/recurring/domain/entities';
 import type {Attachment} from '@/shared/types/attachment';
 
@@ -34,7 +38,20 @@ export type AppStackParamList = {
   Settings: undefined;
   ConsentSettings: undefined;
   BusinessEdit: undefined;
+  Vans: undefined;
+  ReminderRules: undefined;
+  NotificationPrefs: undefined;
   DeleteAccount: undefined;
+  YourData: undefined;
+  SyncStatus: undefined;
+  SyncConflict: {customerId: string};
+  StockConflict: {clientId: string};
+  KhataImport: undefined;
+  BankImport: undefined;
+  VisitHistory: {customerId?: string; userId?: string; beatId?: string; title?: string} | undefined;
+  /** By hand: collections for a bank line, or bank lines for one collection (a split). */
+  BankMatch: {line: BankLine} | {collection: Collection} | {deposit: CashDeposit};
+  AccountantActivity: {userId?: string; mobile?: string} | undefined;
   LegalDoc: {doc: 'privacy' | 'terms'};
   Business: undefined;
   Assistant: undefined;
@@ -46,16 +63,38 @@ export type AppStackParamList = {
   Recurring: undefined;
   RecurringForm: {recurring?: RecurringExpense} | undefined;
   Team: undefined;
+  BeatPlan: undefined;
+  /** No beatId = today's beat(s) for the signed-in user. */
+  BeatDayList: {beatId?: string} | undefined;
+  /** No beatId = the first beat the caller may see (staff: their own). */
+  BeatLedger: {beatId?: string} | undefined;
+  Reconciliation: undefined;
+  DailyClose: {beatId?: string} | undefined;
+  GstReports: undefined;
+  Stock: undefined;
+  StockCount: undefined;
+  StockHistory: {itemId?: string; name?: string};
+  VanStock: undefined;
+  Bill: {customer: {id: string; fullName: string}; beatId?: string};
+  BillDetail: {billId: string};
+  Schemes: undefined;
+  BulkStatements: undefined;
+  SchemeForm: {scheme?: Scheme};
+  SchemeReport: {customerId?: string; customerName?: string};
+  SchemeClaims: undefined;
   Diagnostics: undefined;
   Help: undefined;
   Feedback: {kind?: 'bug' | 'feedback'} | undefined;
   AITransaction: undefined;
   QuickAdd: {type?: 'income' | 'expense'} | undefined;
-  AddIncome: undefined;
+  /** edit: fix a synced income (owner); otherwise a new one. */
+  AddIncome: {edit: EntryDetail & {id: string}} | undefined;
+  /** edit: fix a synced expense (owner); otherwise a new one, maybe prefilled. */
   AddExpense:
-    | {initialValues?: ExpensePrefill; initialAttachment?: Attachment | null}
+    | {initialValues?: ExpensePrefill; initialAttachment?: Attachment | null; edit?: EntryDetail & {id: string}}
     | undefined;
   TransactionHistory: undefined;
+  TransactionDetail: {entry: EntryDetail};
   ReceiptCapture: undefined;
   ReceiptReview: {image: Attachment};
   Categorize: undefined;
@@ -66,7 +105,10 @@ export type AppStackParamList = {
   Customers: {search?: string} | undefined;
   CustomerProfile: {customer: Customer};
   CustomerForm: {customer?: Customer} | undefined;
-  AddCredit: {customer: Customer};
+  /** beatId: recorded from a beat day-list, for that beat's daily close. */
+  AddCredit: {customer: Customer; beatId?: string};
+  /** A saved GST invoice: view it and share its PDF. */
+  GstInvoice: {customer: Customer; entry: LedgerEntry};
   CustomerStatement: {customer: Customer};
   RequestPayment: {customer: Customer};
   CollectionAssistant: {

@@ -6,6 +6,8 @@
  * as a real expense.
  */
 
+import type {TKey, TranslateFn} from '@/i18n';
+
 export const RECURRING_FREQUENCIES = [
   'weekly',
   'monthly',
@@ -15,21 +17,18 @@ export const RECURRING_FREQUENCIES = [
 
 export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
 
-/** Unit each frequency's `interval` counts (for building the human label). */
-export const FREQUENCY_UNIT: Record<RecurringFrequency, string> = {
-  weekly: 'week',
-  monthly: 'month',
-  yearly: 'year',
-  custom: 'day',
-};
+/** A recurring expense posts an expense; recurring income (rent received, a retainer…) an income. */
+export type RecurringKind = 'expense' | 'income';
 
-/** "Every month", "Every 2 weeks", "Every 10 days"… */
+/** "Every month", "Every 2 weeks", "Every 10 days"…, in the user's language. */
 export function frequencyLabel(
+  t: TranslateFn,
   frequency: RecurringFrequency,
   interval: number,
 ): string {
-  const unit = FREQUENCY_UNIT[frequency];
-  return interval === 1 ? `Every ${unit}` : `Every ${interval} ${unit}s`;
+  return interval === 1
+    ? t(`recurring.every.${frequency}` as TKey)
+    : t(`recurring.everyN.${frequency}` as TKey, {n: interval});
 }
 
 /** What the user fills in on the form. */
@@ -46,6 +45,9 @@ export interface RecurringDraft {
   nextDueDate: string;
   notes?: string;
   active: boolean;
+  kind: RecurringKind;
+  /** Posted by the server on its due date, not only by Mark paid. */
+  autoPost: boolean;
 }
 
 /** A persisted recurring-expense template (server-computed fields included). */
@@ -54,6 +56,8 @@ export interface RecurringExpense extends RecurringDraft {
   /** Intended day-of-month for monthly templates (server-derived). */
   anchorDay: number | null;
   lastPostedDate: string | null;
+  /** When the scheduled job last posted it (null: never). */
+  lastAutoPostedAt: string | null;
   /** True when the next occurrence has arrived (and the template is active). */
   isDue: boolean;
   createdAt: string;
@@ -65,6 +69,8 @@ export interface RecurringList {
   dueCount: number;
   /** Sum of amounts currently due. */
   dueTotal: number;
-  /** Rough monthly run-rate of all active templates. */
+  /** Rough monthly run-rate of all active expense templates. */
   monthlyTotal: number;
+  /** The same for recurring income. */
+  incomeMonthlyTotal: number;
 }

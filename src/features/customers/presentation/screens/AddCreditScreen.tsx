@@ -9,19 +9,24 @@ import {
   NotesInput,
   TextField,
 } from '@components/form';
-import {Button, Screen, SuccessOverlay, Text} from '@components/ui';
+import {Button, SegmentedControl, Screen, SuccessOverlay, Text} from '@components/ui';
 import type {Attachment} from '@/shared/types/attachment';
-import {
-  creditLimitStatus,
-  useCreditLimit,
-} from '@features/customer-intel/store/creditLimit.store';
+import {BeatPicker} from '@features/beats/presentation/components/BeatPicker';
+import {creditLimitStatus} from '@features/customer-intel/store/creditLimit.store';
 import {useLedgerMutations} from '@features/customers/presentation/hooks';
 import {useCreditDraftStore} from '@features/customers/presentation/store/creditDraft.store';
+import {cleanGstin, gstInputError, type GstField} from '@features/gst/domain/gst';
+import {
+  GstInvoiceSection,
+  emptyGstForm,
+  type GstForm,
+} from '@features/gst/presentation/GstInvoiceSection';
 import {useConnectivity} from '@features/income/presentation/hooks';
 import {useT} from '@/i18n';
 import type {AppScreenProps} from '@navigation/types';
+import {useAuthStore} from '@store/auth.store';
 import {formatINR} from '@utils/currency';
-import {toISODate} from '@utils/date';
+import {todayIST} from '@utils/date';
 
 const QUICK_AMOUNTS = [500, 1000, 5000, 10000];
 
@@ -36,30 +41,46 @@ export function AddCreditScreen({
 }: AppScreenProps<'AddCredit'>): React.JSX.Element {
   const t = useT();
   const {customer} = route.params;
+  // From a beat day-list it's that beat; otherwise picked below (staff: their beat).
+  const [beatId, setBeatId] = useState(route.params.beatId);
   const online = useConnectivity();
-  const creditLimit = useCreditLimit(customer.id);
+  const creditLimit = customer.creditLimit;
   const {addCredit} = useLedgerMutations(customer.id);
   const saveDraft = useCreditDraftStore(s => s.saveDraft);
   const clearDraft = useCreditDraftStore(s => s.clearDraft);
 
   const [amount, setAmount] = useState<number>(NaN);
-  const [date, setDate] = useState<string>(toISODate(new Date()));
+  // 'item': filled from the GST item's price × quantity; 'typed': the owner's own
+  // figure, which an item or quantity change never overwrites.
+  const [amountSource, setAmountSource] = useState<'item' | 'typed' | null>(null);
+  const [date, setDate] = useState<string>(todayIST());
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [notes, setNotes] = useState('');
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
   const [success, setSuccess] = useState(false);
+  // GST invoice: only for a GST-registered business; null = a plain credit.
+  const gstRegistered = useAuthStore(s => s.business?.gstRegistered ?? false);
+  const hasSellerGstin = useAuthStore(s => !!s.business?.gstin);
+  const [gst, setGst] = useState<GstForm | null>(null);
+  /** `line`: which extra item (0 = item 2) it's about; none = item 1 or the invoice. */
+  const [gstError, setGstError] = useState<{field: GstField; message: string; line?: number} | null>(null);
+  // A GST invoice with several items: item 1 is the amount field, the rest have their own.
+  const extraTotal = (gst?.extra ?? []).reduce((s, l) => s + (Number(l.amount) || 0), 0);
+  const saleAmount = Math.round(((Number.isNaN(amount) ? 0 : amount) + extraTotal) * 100) / 100;
 
   // Restore a saved draft for this customer on first mount.
   useEffect(() => {
     const draft = useCreditDraftStore.getState().drafts[customer.id];
     if (draft) {
       setAmount(draft.amount);
+      if (!Number.isNaN(draft.amount)) setAmountSource('typed');
       setDate(draft.date);
       setInvoiceNumber(draft.invoiceNumber);
       setNotes(draft.notes);
       setAttachment(draft.attachment);
+      setGst(draft.gst ?? null);
       setRestored(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -67,6 +88,7 @@ export function AddCreditScreen({
 
   const addQuick = (value: number) => {
     setAmount(prev => (Number.isNaN(prev) ? 0 : prev) + value);
+    setAmountSource('typed');
     if (error) setError(null);
   };
 
@@ -76,6 +98,7 @@ export function AddCreditScreen({
     invoiceNumber,
     notes,
     attachment,
+    gst,
   });
 
   const onSaveDraft = () => {
@@ -87,25 +110,61 @@ export function AddCreditScreen({
   const onDiscardDraft = () => {
     clearDraft(customer.id);
     setAmount(NaN);
-    setDate(toISODate(new Date()));
+    setAmountSource(null);
+    setDate(todayIST());
     setInvoiceNumber('');
     setNotes('');
     setAttachment(null);
+    setGst(null);
     setRestored(false);
   };
 
-  const onSubmit = () => {
+  const onSubmit = (asDraft = false) => {
     if (Number.isNaN(amount) || amount <= 0) {
       setError(t('customers.amountError'));
       return;
     }
+    const gstin = gst ? cleanGstin(gst.customerGstin) : '';
+    const extra = gst?.extra ?? [];
+    const lines = gst && extra.length
+      ? [{amount: String(amount), rate: gst.rate, hsn: gst.hsn, quantity: gst.quantity, uqc: gst.uqc ?? '',
+          item_id: gst.itemId ?? undefined},
+         ...extra.map(l => ({amount: l.amount, rate: l.rate, hsn: l.hsn, quantity: l.quantity, uqc: l.uqc ?? '',
+           item_id: l.itemId ?? undefined}))]
+      : undefined;
+    const gstInput = gst
+      ? {
+          rate: gst.rate,
+          hsn: gst.hsn,
+          itemId: gst.itemId ?? undefined,
+          quantity: gst.quantity,
+          uqc: gst.uqc ?? '',
+          priceIncludesGst: gst.priceIncludesGst,
+          customerGstin: gstin || undefined,
+          placeOfSupply: gstin ? undefined : gst.placeOfSupply ?? undefined,
+          paidNow: gst.paidNow || undefined,
+          draft: asDraft || undefined,
+          lines,
+        }
+      : undefined;
+    let problem: typeof gstError = gstInput ? gstInputError(gstInput) : null;
+    for (const [i, l] of extra.entries()) {
+      if (problem) break;
+      const p = gstInputError({...l, uqc: l.uqc ?? ''}) ??
+        (Number(l.amount) > 0 ? null : {field: 'amount' as const, message: t('customers.amountError')});
+      if (p) problem = {...p, line: i};
+    }
+    setGstError(problem);
+    if (problem) return;
     addCredit.mutate(
       {
-        amount,
+        amount: lines ? saleAmount : amount,
         date,
         invoiceNumber: invoiceNumber.trim() || undefined,
         notes: notes.trim() || undefined,
         attachment,
+        beatId,
+        gst: gstInput,
       },
       {
         onSuccess: () => {
@@ -149,7 +208,7 @@ export function AddCreditScreen({
 
         {(() => {
           const projected =
-            customer.outstandingAmount + (Number.isNaN(amount) ? 0 : amount);
+            customer.outstandingAmount + saleAmount;
           const info = creditLimitStatus(projected, creditLimit);
           if (info.status === 'ok') return null;
           return (
@@ -181,6 +240,7 @@ export function AddCreditScreen({
               value={amount}
               onChange={value => {
                 setAmount(value);
+                setAmountSource('typed');
                 if (error) setError(null);
               }}
               error={error}
@@ -189,6 +249,9 @@ export function AddCreditScreen({
           </View>
           {error ? (
             <Text className="mt-2 text-xs text-red-300">{error}</Text>
+          ) : null}
+          {gst && amountSource === 'item' ? (
+            <Text testID="amount-from-item" className="mt-2 text-xs text-amber-300">{t('gst.amountFromItem')}</Text>
           ) : null}
 
           {/* Quick amount buttons */}
@@ -212,15 +275,57 @@ export function AddCreditScreen({
             <DateField value={date} onChange={setDate} />
           </FormField>
 
-          <FormField label={t('customers.invoiceNumber')} hint={t('common.optional')}>
-            <TextField
-              value={invoiceNumber}
-              onChangeText={v => setInvoiceNumber(v.toUpperCase())}
-              placeholder={t('customers.invoicePlaceholder')}
-              autoCapitalize="characters"
-              maxLength={40}
+          <BeatPicker customerId={customer.id} value={beatId} onChange={setBeatId} />
+
+          {gstRegistered && !hasSellerGstin ? (
+            <Text testID="gst-needs-gstin" variant="caption">{t('gst.needsSellerGstin')}</Text>
+          ) : gstRegistered ? (
+            <SegmentedControl
+              label={t('gst.invoiceToggle')}
+              value={gst !== null}
+              options={[
+                {label: t('common.no'), value: false},
+                {label: t('common.yes'), value: true},
+              ]}
+              onChange={on => {
+                setGst(on ? emptyGstForm(customer.gstNumber) : null);
+                setGstError(null);
+              }}
             />
-          </FormField>
+          ) : null}
+
+          {gst ? (
+            // Rule 46: consecutive and unique per financial year, so the server numbers it.
+            <Text testID="gst-invoice-auto" variant="caption">{t('gst.invoiceAuto')}</Text>
+          ) : (
+            <FormField label={t('customers.invoiceNumber')} hint={t('common.optional')}>
+              <TextField
+                value={invoiceNumber}
+                onChangeText={v => setInvoiceNumber(v.toUpperCase())}
+                placeholder={t('customers.invoicePlaceholder')}
+                autoCapitalize="characters"
+                maxLength={40}
+              />
+            </FormField>
+          )}
+
+          {gst ? (
+            <GstInvoiceSection
+              value={gst}
+              onChange={setGst}
+              amount={amount}
+              onItemAmount={v => {
+                if (amountSource === 'typed') return; // never overwrite the owner's figure
+                setAmount(v);
+                setAmountSource('item');
+                if (error) setError(null);
+              }}
+              online={online}
+              errorField={gstError?.field}
+              error={gstError?.message}
+              errorLine={gstError?.line}
+            />
+          ) : null}
 
           <FormField label={t('form.notes')} hint={t('common.optional')}>
             <NotesInput
@@ -240,8 +345,18 @@ export function AddCreditScreen({
           title={t('customers.addCredit')}
           className="mt-8"
           loading={addCredit.isPending}
-          onPress={onSubmit}
+          onPress={() => onSubmit()}
         />
+        {gst && !gst.paidNow ? (
+          <Button
+            testID="gst-save-draft"
+            title={t('gst.saveAsDraft')}
+            variant="secondary"
+            className="mt-3"
+            disabled={addCredit.isPending}
+            onPress={() => onSubmit(true)}
+          />
+        ) : null}
         <Button
           title={t('customers.saveDraft')}
           variant="secondary"
@@ -253,7 +368,7 @@ export function AddCreditScreen({
       <SuccessOverlay
         visible={success}
         title={t('customers.creditAdded', {
-          amount: formatINR(Number.isNaN(amount) ? 0 : amount),
+          amount: formatINR(saleAmount),
         })}
         subtitle={
           online

@@ -16,6 +16,8 @@ export interface CustomerDto {
   outstanding_amount: number;
   last_transaction_date: string | null;
   is_overdue: boolean;
+  credit_limit?: number | null;
+  credit_limit_version?: number;
   created_at: string;
   version?: number;
 }
@@ -40,6 +42,8 @@ export function toCustomer(dto: CustomerDto): Customer {
     isOverdue: Boolean(dto.is_overdue),
     createdAt: dto.created_at,
     version: dto.version ?? 1,
+    creditLimit: dto.credit_limit ?? undefined,
+    creditLimitVersion: dto.credit_limit_version ?? 0,
   };
 }
 

@@ -13,8 +13,10 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ErrorBoundary} from '@components/ui';
 import {QueryProvider} from '@/providers/QueryProvider';
+import {VisitSyncManager} from '@features/beats/presentation/VisitSyncManager';
+import {StockSyncManager} from '@features/stock/presentation/StockSyncManager';
 import {CreditSyncManager} from '@features/customers/presentation/CreditSyncManager';
-import {DailySummaryManager} from '@features/daily-summary/presentation/DailySummaryManager';
+import {ServerNotificationsPuller} from '@features/notifications/presentation/ServerFeed';
 import {ExpenseSyncManager} from '@features/expense/presentation/ExpenseSyncManager';
 import {OfflineSyncManager} from '@features/income/presentation/OfflineSyncManager';
 import {LockGate} from '@features/security/presentation/LockGate';
@@ -29,8 +31,10 @@ function App(): React.JSX.Element {
         <OfflineSyncManager />
         <ExpenseSyncManager />
         <CreditSyncManager />
-        {/* Dispatches the daily summary notification when due. */}
-        <DailySummaryManager />
+        <VisitSyncManager />
+        <StockSyncManager />
+        {/* The server's notifications (daily summary, failed reminders, recurring recorded) into the inbox. */}
+        <ServerNotificationsPuller />
         <ErrorBoundary>
           <LockGate>
             <RootNavigator />

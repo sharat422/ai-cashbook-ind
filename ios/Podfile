@@ -28,7 +28,7 @@ target 'AISmartCashBook' do
     # Pods for testing
   end
 
-  post_install do |installer|
+    post_install do |installer|
     # https://github.com/facebook/react-native/blob/main/packages/react-native/scripts/react_native_pods.rb#L197-L202
     react_native_post_install(
       installer,
@@ -36,5 +36,17 @@ target 'AISmartCashBook' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+
+    # Xcode 27 rejects any target below iOS 15.0. Some pods (e.g. the
+    # RNCAsyncStorage and image-picker resource bundles) still declare 9.0/13.4,
+    # so raise every pod target to the app's own minimum.
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |bc|
+        current = bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+        if current.nil? || Gem::Version.new(current) < Gem::Version.new('15.1')
+          bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.1'
+        end
+      end
+    end
   end
 end

@@ -8,6 +8,7 @@ import {
   Select,
 } from '@components/ui';
 import {AuthShell} from '@features/auth/components/AuthShell';
+import {JoinInviteCard} from '@features/team/presentation/JoinInviteCard';
 import {
   BUSINESS_TYPES,
   INDIAN_STATES,
@@ -16,7 +17,6 @@ import {
 } from '@config/constants';
 import {useCreateBusiness} from '@features/auth/hooks';
 import {
-  DEFAULT_APP_LANGUAGE,
   APP_LANGUAGE_LABEL,
   appLanguageByLabel,
   SUPPORTED_APP_LANGUAGES,
@@ -24,6 +24,7 @@ import {
 } from '@features/auth/utils/languagePreference';
 import {useAuthStore} from '@store/auth.store';
 import {useT} from '@/i18n';
+import {businessTypeLabel} from '@/i18n/labels';
 import {validateRequired} from '@utils/validation';
 
 interface FormState {
@@ -59,7 +60,7 @@ export function CreateBusinessScreen(): React.JSX.Element {
     businessType: null,
     state: null,
     gstRegistered: null,
-    preferredLanguage: DEFAULT_APP_LANGUAGE,
+    preferredLanguage: useAuthStore.getState().preferredLanguage,
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const createBusiness = useCreateBusiness();
@@ -75,9 +76,9 @@ export function CreateBusinessScreen(): React.JSX.Element {
 
   const validate = (): boolean => {
     const next: FormErrors = {
-      businessName: validateRequired(form.businessName, 'Business name'),
-      ownerName: validateRequired(form.ownerName, 'Owner name'),
-      businessType: form.businessType ? null : 'Select a business type',
+      businessName: validateRequired(form.businessName, t('auth.business.nameLabel')),
+      ownerName: validateRequired(form.ownerName, t('auth.business.ownerLabel')),
+      businessType: form.businessType ? null : t('errors.businessType'),
       state: form.state ? null : 'Select a state',
       gstRegistered:
         form.gstRegistered === null ? 'Select an option' : null,
@@ -134,6 +135,7 @@ export function CreateBusinessScreen(): React.JSX.Element {
             label={t('auth.business.typeLabel')}
             placeholder={t('auth.business.typePlaceholder')}
             options={BUSINESS_TYPES}
+            labelOf={type => businessTypeLabel(t, type)}
             value={form.businessType}
             onSelect={value => update('businessType', value)}
             error={errors.businessType}
@@ -170,6 +172,8 @@ export function CreateBusinessScreen(): React.JSX.Element {
         loading={createBusiness.isPending}
         onPress={onSubmit}
       />
+      {/* AC2: a CA invited by email has no business of their own: join instead of creating one. */}
+      <JoinInviteCard />
     </AuthShell>
   );
 }

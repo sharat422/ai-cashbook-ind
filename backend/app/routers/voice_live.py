@@ -12,12 +12,12 @@ from websockets.asyncio.client import connect
 
 from ..ai import MUSE_LANGUAGES
 from ..chatbot.guardrails import voice_seconds_left
-from ..chatbot.loop import MESSAGES
+from ..chatbot.loop import LANGUAGE_HINTS, message
 from ..config import settings
 from ..database import SessionLocal
-from ..deps import get_current_membership, require, require_ai_consent
+from ..deps import _resolve_membership, require_ai_consent
 from ..models import AiDecision
-from ..rbac import DATA_VIEW, ENTRY_CREATE
+from ..rbac import DATA_VIEW, ENTRY_CREATE, role_can
 from ..security import get_current_user
 
 router = APIRouter(tags=["ai"])
@@ -36,18 +36,24 @@ PURPOSES = {
 }
 
 
-def _authorize(token: str, purpose: str) -> tuple[str, str, float]:
+def _authorize(token: str, purpose: str, language=None) -> tuple[str, str, float]:
     """(user_id, business_id, max seconds for this session)."""
     with SessionLocal() as db:
         user = get_current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), db)
         require_ai_consent(user, db)
-        business = require(PURPOSES[purpose]["permission"])(get_current_membership(user, db))
+        # ponytail: a websocket sends no X-Business-Id, so this is the user's first
+        # business; pass the id in the handshake if CAs need voice per business.
+        business, role = _resolve_membership(db, user)
+        if not role_can(role, PURPOSES[purpose]["permission"]):
+            raise HTTPException(403, "Your role doesn't allow this action.")
         max_seconds = PURPOSES[purpose]["max_seconds"]
         if purpose == "chatbot":
             # Daily Ask AI voice budget per merchant (voice entry isn't capped).
             left = voice_seconds_left(db, business.id)
             if left <= 0:
-                raise HTTPException(429, MESSAGES["limit_voice"]["hinglish"].format(
+                # The voice language code (te, ta, hi, ...) picks the message language.
+                lang = language if language in LANGUAGE_HINTS else None
+                raise HTTPException(429, message("limit_voice", lang).format(
                     minutes=settings.chatbot_voice_seconds_per_day // 60))
             max_seconds = min(max_seconds, left)
         return user.id, business.id, max_seconds
@@ -89,15 +95,17 @@ async def _relay(client: WebSocket, upstream, max_seconds: int, usage: dict) -> 
     started = time.monotonic()
     audio_bytes = 0
     final = False
+    stream_ended = False  # the client sent endStream
 
     async def send_audio():
-        nonlocal audio_bytes
+        nonlocal audio_bytes, stream_ended
         while True:
             raw = await asyncio.wait_for(client.receive_text(), timeout=15)
             if len(raw) > 65536:
                 raise ValueError("Audio frame is too large.")
             event = json.loads(raw)
             if event.get("type") == "endStream":
+                stream_ended = True
                 await upstream.send(json.dumps({"type": "endStream"}))
                 return
             if event.get("type") != "audio" or not isinstance(event.get("audio"), str):
@@ -124,6 +132,11 @@ async def _relay(client: WebSocket, upstream, max_seconds: int, usage: dict) -> 
                 await client.send_json({
                     "type": "transcript", "transcript": event["transcript"], "final": final,
                 })
+                if final and stream_ended:
+                    # Done. Muse keeps its side open after the final transcript,
+                    # so don't wait for it: waiting let the connection drop ~20 s
+                    # later without a close, and the app discarded the text.
+                    return
         if not final:
             raise RuntimeError("Muse disconnected before completing the transcript.")
 
@@ -159,7 +172,7 @@ async def voice_live(client: WebSocket):
         purpose = hello.get("purpose", "entry")
         if purpose not in PURPOSES:
             raise HTTPException(400, "Unknown voice purpose.")
-        authenticated_id, business_id, max_seconds = await asyncio.to_thread(_authorize, hello["token"], purpose)
+        authenticated_id, business_id, max_seconds = await asyncio.to_thread(_authorize, hello["token"], purpose, hello.get("language"))
         if authenticated_id in _active:
             raise HTTPException(429, "A voice recording is already active.")
         if not settings.meta_model_api_key:

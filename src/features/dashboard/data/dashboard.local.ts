@@ -1,11 +1,12 @@
 import type {DashboardSummary} from '@features/dashboard/domain/entities';
 import {useExpenseStore} from '@features/expense/presentation/store/expense.store';
 import {useIncomeStore} from '@features/income/presentation/store/income.store';
-import {toISODate} from '@utils/date';
+import {todayIST} from '@utils/date';
 
 interface Dated {
   amount: number;
   date: string;
+  syncStatus?: string;
 }
 
 const sum = (items: Dated[]): number =>
@@ -17,11 +18,11 @@ const sum = (items: Dated[]): number =>
  * unreachable so the dashboard still shows meaningful, on-device figures.
  */
 export const dashboardLocal = {
-  computeSummary(): DashboardSummary {
-    const incomes = useIncomeStore.getState().entries;
-    const expenses = useExpenseStore.getState().entries;
+  computeSummary(only: (e: Dated) => boolean = () => true): DashboardSummary {
+    const incomes = useIncomeStore.getState().entries.filter(only);
+    const expenses = useExpenseStore.getState().entries.filter(only);
 
-    const todayKey = toISODate(new Date());
+    const todayKey = todayIST();
     const monthKey = todayKey.slice(0, 7); // YYYY-MM
 
     const isToday = (e: Dated) => e.date === todayKey;

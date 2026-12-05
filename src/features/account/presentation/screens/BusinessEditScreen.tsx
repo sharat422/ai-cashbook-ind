@@ -4,8 +4,10 @@ import {Alert, View} from 'react-native';
 import {Button, Input, Screen, SegmentedControl, Select, Text} from '@components/ui';
 import {BUSINESS_TYPES, INDIAN_STATES} from '@config/constants';
 import {accountRemote} from '@features/account/data/account.remote';
+import {cleanGstin, isValidGstin} from '@features/gst/domain/gst';
 import {useAuthStore} from '@store/auth.store';
 import {useT} from '@/i18n';
+import {businessTypeLabel} from '@/i18n/labels';
 import type {AppScreenProps} from '@navigation/types';
 
 /**
@@ -29,12 +31,18 @@ export function BusinessEditScreen({
   const [gstRegistered, setGstRegistered] = useState<boolean>(
     business?.gstRegistered ?? false,
   );
+  const [gstin, setGstin] = useState(business?.gstin ?? '');
+  const [address, setAddress] = useState(business?.address ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const onSave = async () => {
     if (!businessName.trim() || !ownerName.trim()) {
       setError(t('account.editRequired'));
+      return;
+    }
+    if (gstRegistered && gstin && !isValidGstin(gstin)) {
+      setError(t('errors.gstinCheck'));
       return;
     }
     setError(null);
@@ -46,6 +54,10 @@ export function BusinessEditScreen({
         businessType: businessType ?? undefined,
         state: state ?? undefined,
         gstRegistered,
+        // Printed on every GST invoice; the server checks it matches the state.
+        gstin: gstRegistered ? cleanGstin(gstin) : undefined,
+        // The seller's address on GST invoices (Rule 46).
+        address: gstRegistered ? address.trim() : undefined,
       });
       setBusiness(updated);
       navigation.goBack();
@@ -91,6 +103,7 @@ export function BusinessEditScreen({
           label={t('auth.business.typeLabel')}
           placeholder={t('auth.business.typePlaceholder')}
           options={BUSINESS_TYPES as unknown as string[]}
+          labelOf={type => businessTypeLabel(t, type)}
           value={businessType}
           onSelect={setBusinessType}
         />
@@ -107,6 +120,32 @@ export function BusinessEditScreen({
           value={gstRegistered}
           onChange={setGstRegistered}
         />
+        {gstRegistered ? (
+          <Input
+            testID="business-gstin"
+            label={t('gst.sellerGstin')}
+            placeholder="29ABCDE1234F1Z5"
+            value={gstin}
+            autoCapitalize="characters"
+            maxLength={15}
+            onChangeText={v => {
+              setGstin(v.toUpperCase());
+              if (error) setError(null);
+            }}
+            error={error && gstin && !isValidGstin(gstin) ? error : null}
+          />
+        ) : null}
+        {gstRegistered ? (
+          <Input
+            testID="business-address"
+            label={t('account.addressLabel')}
+            placeholder={t('account.addressPlaceholder')}
+            value={address}
+            multiline
+            maxLength={300}
+            onChangeText={setAddress}
+          />
+        ) : null}
 
         <Button
           title={t('common.save')}

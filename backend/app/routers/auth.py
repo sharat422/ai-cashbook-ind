@@ -9,15 +9,16 @@ from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import gst
 from ..config import settings
 from ..database import get_db
 from ..monitoring import record_failed_login
 from ..deps import get_current_membership, require
-from ..models import Business, BusinessMember, User
+from ..models import Business, BusinessMember, User, now_iso
 from ..rbac import SETTINGS_MANAGE
 from ..security import create_access_token, get_current_user
 from ..serializers import business_dto
-from ..validation import validate_mobile
+from ..validation import validate_mobile, validate_upi_id
 
 log = logging.getLogger("cashbook.auth")
 router = APIRouter(tags=["auth"])
@@ -49,6 +50,7 @@ class CreateBusinessInput(BaseModel):
     businessType: str = Field(min_length=1, max_length=60)
     state: str = Field(min_length=1, max_length=80)
     gstRegistered: bool = False
+    gstin: str | None = Field(default=None, max_length=20)
 
 
 @router.post("/auth/otp/request")
@@ -125,6 +127,7 @@ def create_business(
         business_type=body.businessType,
         state=body.state,
         gst_registered=body.gstRegistered,
+        gstin=gst.seller_gstin(body.gstin, body.state),
     )
     db.add(business)
     db.flush()  # assign business.id before creating the membership
@@ -142,10 +145,37 @@ def create_business(
 @router.get("/businesses/me")
 def my_business(
     membership: tuple[Business, str] = Depends(get_current_membership),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> dict:
     business, role = membership
+    # Opening a business: remember when, for the CA's business picker (AC3).
+    member = db.scalars(select(BusinessMember).where(
+        BusinessMember.business_id == business.id, BusinessMember.user_id == user.id)).first()
+    if member is not None:
+        member.last_opened_at = now_iso()
+        db.commit()
     # The caller's role drives client-side UI gating (server still enforces).
     return {**business_dto(business), "role": role}
+
+
+@router.get("/me/businesses")
+def my_businesses(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Every business this user may open: only active memberships, so a revoked
+    one is gone at once and a business that never assigned them never shows.
+    The app sends the chosen one as X-Business-Id. With more than one, the app
+    shows a picker after login (AC3): business, owner, when they last opened it."""
+    rows = db.execute(
+        select(Business, BusinessMember.role, BusinessMember.last_opened_at)
+        .join(BusinessMember, BusinessMember.business_id == Business.id)
+        .where(BusinessMember.user_id == user.id, BusinessMember.status == "active")
+        .order_by(BusinessMember.created_at.asc())
+    ).all()
+    return [{"id": b.id, "businessName": b.business_name, "ownerName": b.owner_name, "role": role,
+             "lastOpenedAt": opened} for b, role, opened in rows]
 
 
 class UpdateBusinessInput(BaseModel):
@@ -155,6 +185,10 @@ class UpdateBusinessInput(BaseModel):
     businessType: str | None = Field(default=None, min_length=1, max_length=60)
     state: str | None = Field(default=None, min_length=1, max_length=80)
     gstRegistered: bool | None = None
+    gstin: str | None = Field(default=None, max_length=20)  # "" clears it
+    address: str | None = Field(default=None, max_length=300)  # printed on GST invoices; "" clears it
+    upiId: str | None = Field(default=None, max_length=60)  # name@bank for payment QRs; "" clears it
+    upiPayeeName: str | None = Field(default=None, max_length=100)  # "" = the business name
 
 
 @router.patch("/businesses/me")
@@ -175,6 +209,16 @@ def update_business(
         business.state = body.state
     if body.gstRegistered is not None:
         business.gst_registered = body.gstRegistered
+    if body.address is not None:
+        business.address = body.address or None
+    if body.upiId is not None:
+        business.upi_id = validate_upi_id(body.upiId)
+    if body.upiPayeeName is not None:
+        business.upi_payee_name = body.upiPayeeName or None
+    if body.gstin is not None or body.state is not None:
+        # Re-check on a state change too: the GSTIN's state must still match.
+        business.gstin = gst.seller_gstin(
+            business.gstin if body.gstin is None else body.gstin, business.state)
     db.commit()
     db.refresh(business)
     return business_dto(business)

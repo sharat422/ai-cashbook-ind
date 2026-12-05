@@ -18,10 +18,10 @@ import {
 } from '@features/daily-summary/presentation/components';
 import {sendDailySummaryNow} from '@features/daily-summary/presentation/dispatch';
 import {useDailySummary} from '@features/daily-summary/presentation/hooks';
-import {useSummarySettingsStore} from '@features/daily-summary/presentation/store/summarySettings.store';
+import {useNotificationPrefs} from '@features/notifications/presentation/hooks';
 import {useT} from '@/i18n';
 import type {AppScreenProps} from '@navigation/types';
-import {toISODate} from '@utils/date';
+import {todayIST} from '@utils/date';
 
 const pad = (n: number) => `${n}`.padStart(2, '0');
 
@@ -33,7 +33,7 @@ export function DailySummaryScreen({
   navigation,
 }: AppScreenProps<'DailySummary'>): React.JSX.Element {
   const t = useT();
-  const today = toISODate(new Date());
+  const today = todayIST();
   const {data, isLoading, isError, error, refetch, isRefetching} =
     useDailySummary(today);
   const ENABLED_OPTIONS = [
@@ -41,11 +41,15 @@ export function DailySummaryScreen({
     {label: t('common.off'), value: false},
   ];
 
-  const enabled = useSummarySettingsStore(state => state.enabled);
-  const hour = useSummarySettingsStore(state => state.hour);
-  const minute = useSummarySettingsStore(state => state.minute);
-  const setEnabled = useSummarySettingsStore(state => state.setEnabled);
-  const setTime = useSummarySettingsStore(state => state.setTime);
+  // Sent by the server at this hour (IST), on the channels in Notification settings.
+  const {prefs, save} = useNotificationPrefs();
+  const channels = prefs?.types.daily_summary;
+  const enabled = !!channels && Object.values(channels).some(Boolean);
+  const hour = prefs?.dailySummaryHour ?? 20;
+  const minute = 0;
+  const setEnabled = (on: boolean) =>
+    save.mutate({types: {daily_summary: on ? {push: true, in_app: true} : {push: false, whatsapp: false, in_app: false}}});
+  const setTime = (h: number, _m: number) => save.mutate({dailySummaryHour: h});
 
   const [sending, setSending] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -119,7 +123,7 @@ export function DailySummaryScreen({
           ) : null}
         </View>
 
-        <Button title="Summarize my day" className="mt-5"
+        <Button title={t('daily.summarize')} className="mt-5"
           loading={generating} onPress={generateInsight} />
         {insight ? <Text className="mt-3">{insight}</Text> : null}
 

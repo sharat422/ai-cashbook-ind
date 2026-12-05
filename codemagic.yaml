@@ -65,6 +65,11 @@ definitions:
         cd ios
         bundle install
         bundle exec pod install
+        # Native modules must be linked into this build, or the screen that
+        # uses them fails at runtime (e.g. bank-statement / khata import).
+        for pod in react-native-document-picker; do
+          grep -q "^  - $pod " Podfile.lock || { echo "Missing native pod: $pod"; exit 1; }
+        done
 
     - name: Set up iOS code signing
       script: |
@@ -112,8 +117,8 @@ workflows:
   # ANDROID (staging backend by default)
   # ==========================================================================
   android:
-    name: Android Release Build (staging)
-    max_build_duration: 60
+    name: Android · Staging (Play internal)
+    max_build_duration: 30
     instance_type: linux_x2
     triggering:
       events: [push]
@@ -124,14 +129,10 @@ workflows:
     environment:
       node: 18.20.4
       java: 17
+      groups:
+        - android_release_keystore
       vars:
         API_BASE_URL: "https://smart-cashbook-api.onrender.com"
-    # No caching: a stale $HOME/.gradle / node_modules cache intermittently caused
-    # React Native autolinking to drop react-native-config (its Android platform is
-    # only detected via the repo's react-native.config.js), which then failed the
-    # build at app/build.gradle:7 (":react-native-config could not be found"). A
-    # clean autolink every run is deterministic. Re-add caching only if builds are
-    # too slow AND this is confirmed fixed.
     scripts:
       - name: Install npm dependencies
         script: npm ci
@@ -142,15 +143,36 @@ workflows:
             awk -v url="$API_BASE_URL" '/^API_BASE_URL=/{print "API_BASE_URL=" url; found=1; next} {print} END{if(!found) print "API_BASE_URL=" url}' .env > .env.tmp && mv .env.tmp .env
             echo "Building against API_BASE_URL=$API_BASE_URL"
           fi
+      - name: Materialize the release keystore + signing properties
+        script: |
+          set -e
+          : "${CM_KEYSTORE:?Missing CM_KEYSTORE}"
+          : "${CM_KEYSTORE_PASSWORD:?Missing CM_KEYSTORE_PASSWORD}"
+          : "${CM_KEY_ALIAS:?Missing CM_KEY_ALIAS}"
+          : "${CM_KEY_PASSWORD:?Missing CM_KEY_PASSWORD}"
+          echo "$CM_KEYSTORE" | base64 --decode > "$CM_BUILD_DIR/android/app/upload-keystore.jks"
+          cat > "$CM_BUILD_DIR/android/keystore.properties" <<EOF
+          RELEASE_STORE_FILE=upload-keystore.jks
+          RELEASE_STORE_PASSWORD=$CM_KEYSTORE_PASSWORD
+          RELEASE_KEY_ALIAS=$CM_KEY_ALIAS
+          RELEASE_KEY_PASSWORD=$CM_KEY_PASSWORD
+          EOF
       - name: Make gradlew executable
         script: chmod +x android/gradlew
-      - name: Build Android release APK
+      - name: Build signed release AAB
         script: |
           cd android
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew bundleRelease --no-daemon --stacktrace \
+            -PversionCodeOverride="$PROJECT_BUILD_NUMBER" \
+            -PversionNameOverride="1.0.$PROJECT_BUILD_NUMBER-staging"
     artifacts:
-      - android/app/build/outputs/**/*.apk
+      - android/app/build/outputs/bundle/**/*.aab
       - android/app/build/outputs/**/mapping.txt
+    publishing:
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal
+        submit_as_draft: false
 
   # ==========================================================================
   # ANDROID · PRODUCTION → signed .aab for the Play Store
@@ -228,18 +250,18 @@ workflows:
       - android/app/build/outputs/**/mapping.txt
     # To auto-publish, create a Google Play service account, store its JSON as the
     # encrypted var GCLOUD_SERVICE_ACCOUNT_CREDENTIALS, and uncomment:
-    # publishing:
-    #   google_play:
-    #     credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
-    #     track: internal
-    #     submit_as_draft: true
+    publishing:
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal
+        submit_as_draft: false
 
   # ==========================================================================
   # iOS · STAGING → TestFlight (smart-cashbook-api.onrender.com)
   # ==========================================================================
   ios-staging:
     name: iOS · Staging (TestFlight)
-    max_build_duration: 90
+    max_build_duration: 30
     instance_type: mac_mini_m2
     triggering:
       events: [push]
@@ -251,9 +273,11 @@ workflows:
       app_store_connect: AICashBook
     environment:
       node: 18.20.4
-      # "latest" (Xcode 26.6 as of Oct 2026) builds RN 0.76.5 fine, and App
-      # Store Connect requires the Xcode 26 SDK for uploads, so don't pin older.
-      xcode: latest
+      # Pinned: "latest" became Xcode 27, and an app built with the iOS 27 SDK
+      # without the UIScene life cycle (RN 0.76's AppDelegate) won't launch.
+      # Xcode 26 SDK uploads are accepted until April 2027; adopt UIScene
+      # (a SceneDelegate) before moving to Xcode 27.
+      xcode: 26.6
       cocoapods: default
       groups:
         # Provides CERTIFICATE_PRIVATE_KEY (RSA key for the Apple Distribution
@@ -287,7 +311,7 @@ workflows:
       app_store_connect: AICashBook
     environment:
       node: 18.20.4
-      xcode: latest
+      xcode: 26.6 # see ios-staging: Xcode 27 builds don't launch without UIScene
       cocoapods: default
       groups:
         # Provides CERTIFICATE_PRIVATE_KEY (RSA key for the Apple Distribution
