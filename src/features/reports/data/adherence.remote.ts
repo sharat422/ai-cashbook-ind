@@ -10,6 +10,23 @@ export interface AdherenceSalesman {
   beats: {beatId: string; beatName: string; thisWeek: BeatProgress; lastWeek: BeatProgress}[];
   /** This week's reasons, by stable code ("other": anything typed). */
   reasons: {notVisited: Record<string, number>; noOrder: Record<string, number>};
+  /** W7: where each visit this week was saved (empty when the business doesn't record it; older servers omit it). */
+  visitLocations?: VisitLocationFlag[];
+}
+
+export type LocationFlag = 'at_outlet' | 'elsewhere' | 'no_shop_location' | 'not_captured';
+
+/** A flag only — the coordinates never leave the server. */
+export interface VisitLocationFlag {
+  visitId: string;
+  visitedAt: string;
+  customerName: string;
+  beatName: string;
+  flag: LocationFlag;
+  /** not_captured: denied / unavailable / timeout / imprecise / not_sent. */
+  reason?: string;
+  /** at_outlet / elsewhere: how far from the shop's saved location. */
+  metres?: number;
 }
 
 export interface AdherenceReport {

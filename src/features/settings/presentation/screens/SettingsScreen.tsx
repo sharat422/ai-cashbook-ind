@@ -26,6 +26,7 @@ import {
   SUPPORTED_APP_LANGUAGES,
 } from '@features/auth/utils/languagePreference';
 import {BusinessSwitcher} from '@features/auth/components/BusinessSwitcher';
+import {VisitLocationSetting} from '@features/beats/presentation/components/VisitLocationSetting';
 import {JoinInviteCard} from '@features/team/presentation/JoinInviteCard';
 import {usePermissions} from '@features/auth/hooks';
 import {PERMISSIONS} from '@features/auth/rbac';
@@ -429,6 +430,7 @@ export function SettingsScreen({
             canData && {title: t('schemes.title'), onPress: () => navigation.navigate('Schemes')},
           ]}>
           {canManageSettings ? <BillPrefixCard /> : null}
+          {canManageSettings ? <VisitLocationSetting /> : null}
         </Group>
 
         <Group

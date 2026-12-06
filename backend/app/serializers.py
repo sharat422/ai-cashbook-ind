@@ -170,4 +170,5 @@ def business_dto(m: Business) -> dict:
         # Every member's phone builds payment QRs from these (staff included).
         "upiId": m.upi_id,
         "upiPayeeName": m.upi_payee_name,
+        "recordVisitLocation": bool(m.record_visit_location),
     }

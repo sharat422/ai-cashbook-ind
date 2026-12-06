@@ -15,7 +15,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy import text
+from sqlalchemy import false, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .crypto import EncryptedText
@@ -87,6 +87,8 @@ class Business(Base):
     business_type: Mapped[str] = mapped_column(String(60))
     state: Mapped[str] = mapped_column(String(80))
     gst_registered: Mapped[bool] = mapped_column(Boolean, default=False)
+    # W7: the phone notes where a visit was saved, once, at that moment (owner opt-in; off = no location at all).
+    record_visit_location: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # The seller's own GSTIN, printed on every GST invoice; its first two
     # digits are the seller's state for CGST/SGST vs IGST.
     gstin: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
@@ -191,6 +193,8 @@ class Customer(Base):
     # The statement link / PDF / printed ledger language; None = the business default (ST5).
     statement_language: Mapped[str | None] = mapped_column(String(10), nullable=True)
     business_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # W7: the shop's own location, JSON {lat, lng, accuracy, at, by}; visits are flagged against it.
+    shop_location: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     address: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     notes: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     outstanding_amount: Mapped[float] = mapped_column(Float, default=0.0)
@@ -707,6 +711,11 @@ class Visit(Base):
     # Open until payments saved after the visit add up to it (beats.open_promises).
     promise_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     visited_at: Mapped[str] = mapped_column(String(40))  # ISO, +05:30 (IST)
+    # W7, only when the business records visit location: where the phone was when the visit was saved,
+    # JSON {lat, lng, accuracy, at} — or why it wasn't captured (denied / unavailable / timeout /
+    # imprecise / not_sent). Both empty: the setting was off. Owner and accountant only.
+    location: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
+    location_missing: Mapped[str | None] = mapped_column(String(20), nullable=True)
     # Offline sync key: a retried upload returns the first row, never a second.
     client_id: Mapped[str] = mapped_column(String(80))
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)

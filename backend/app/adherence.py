@@ -23,7 +23,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .calc import today_iso
-from .models import Beat, BeatAssignment, BeatRetailer, Business, BusinessMember, User, Visit
+from . import visit_location as vl
+from .models import Beat, BeatAssignment, BeatRetailer, Business, BusinessMember, Customer, User, Visit
 from .statements import _Pdf
 
 NOT_VISITED_REASONS = ("shop_closed", "no_time", "owner_away", "refused")  # anything else: other
@@ -131,6 +132,7 @@ def report(db: Session, business: Business, week: str) -> dict:
     def of(c: dict, user: str) -> list[tuple[str, dict]]:
         return [(day, beats) for (u, day), beats in c["plan"].items() if u == user]
 
+    located = _located(db, business, this_from, this_to, beat_names)
     salesmen = []
     for u in users:
         mine_now, mine_before = of(now, u), of(before, u)
@@ -145,6 +147,8 @@ def report(db: Session, business: Business, week: str) -> dict:
                        "thisWeek": _sum([bs[b] for _, bs in mine_now if b in bs]),
                        "lastWeek": _sum([bs[b] for _, bs in mine_before if b in bs])} for b in beat_ids],
             "reasons": {"notVisited": dict(r["notVisited"].most_common()), "noOrder": dict(r["noOrder"].most_common())},
+            # W7: where each visit was saved — a flag only (empty when the business doesn't record location).
+            "visitLocations": located.get(u, []),
         })
     salesmen.sort(key=lambda s: s["name"].lower())
     return {
@@ -153,6 +157,22 @@ def report(db: Session, business: Business, week: str) -> dict:
         "total": {"thisWeek": _sum([s for bs in now["plan"].values() for s in bs.values()]),
                   "lastWeek": _sum([s for bs in before["plan"].values() for s in bs.values()])},
     }
+
+
+def _located(db: Session, business: Business, start: str, end: str, beat_names: dict[str, str]) -> dict[str, list[dict]]:
+    """W7: {user_id: [visit with its location flag]} for the visits saved with the setting on."""
+    after = (date.fromisoformat(end) + timedelta(days=1)).isoformat()
+    rows = db.execute(select(Visit, Customer.full_name, Customer.shop_location)
+                      .join(Customer, Visit.customer_id == Customer.id)
+                      .where(Visit.business_id == business.id, Visit.visited_at >= start, Visit.visited_at < after,
+                             (Visit.location.is_not(None)) | (Visit.location_missing.is_not(None)))
+                      .order_by(Visit.visited_at)).all()
+    out: dict[str, list[dict]] = defaultdict(list)
+    for v, name, shop in rows:
+        out[v.user_id or ""].append({"visitId": v.id, "visitedAt": v.visited_at, "customerName": name,
+                                     "beatName": beat_names.get(v.beat_id, ""), "outcome": v.outcome,
+                                     **vl.flag(v.location, v.location_missing, shop)})
+    return out
 
 
 # ------------------------------------------------------------------ files

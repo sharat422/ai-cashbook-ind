@@ -9,6 +9,10 @@
     <!-- Camera capture for the receipt scanner / attachment flows -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Visit location (W7, opt-in per business): read once when a shop visit is saved; never in the background -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <!-- Microphone for multilingual voice transaction entry -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 

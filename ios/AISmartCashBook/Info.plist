@@ -69,6 +69,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Bolcash needs camera access to scan receipts and attach photos to your transactions.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>When your business has turned on visit location, Bolcash notes where you are once, at the moment you save a shop visit, so the owner can see the visit was at the shop. It is never tracked in the background.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Bolcash uses the microphone so you can speak a transaction in your language and we turn it into an entry.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

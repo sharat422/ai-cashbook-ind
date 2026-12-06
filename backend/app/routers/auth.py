@@ -189,6 +189,7 @@ class UpdateBusinessInput(BaseModel):
     address: str | None = Field(default=None, max_length=300)  # printed on GST invoices; "" clears it
     upiId: str | None = Field(default=None, max_length=60)  # name@bank for payment QRs; "" clears it
     upiPayeeName: str | None = Field(default=None, max_length=100)  # "" = the business name
+    recordVisitLocation: bool | None = None  # W7, owner only
 
 
 @router.patch("/businesses/me")
@@ -215,6 +216,8 @@ def update_business(
         business.upi_id = validate_upi_id(body.upiId)
     if body.upiPayeeName is not None:
         business.upi_payee_name = body.upiPayeeName or None
+    if body.recordVisitLocation is not None:
+        business.record_visit_location = body.recordVisitLocation
     if body.gstin is not None or body.state is not None:
         # Re-check on a state change too: the GSTIN's state must still match.
         business.gstin = gst.seller_gstin(

@@ -34,6 +34,12 @@ export interface VisitOutcomeSheetProps {
   saving?: boolean;
   onClose: () => void;
   onSave: (result: VisitOutcomeResult) => void;
+  /** W7: set only when the business records visit location — is the shop's own location saved? */
+  shopLocation?: 'none' | 'saved';
+  /** The owner may replace a saved shop location; staff set it once. */
+  canChangeShop?: boolean;
+  savingShop?: boolean;
+  onSaveShopLocation?: () => void;
 }
 
 /** A preset reason code → its label; free text (an "other" reason) as is. */
@@ -49,6 +55,10 @@ export function VisitOutcomeSheet({
   saving,
   onClose,
   onSave,
+  shopLocation,
+  canChangeShop,
+  savingShop,
+  onSaveShopLocation,
 }: VisitOutcomeSheetProps): React.JSX.Element {
   const t = useT();
   const [outcome, setOutcome] = useState<VisitOutcome | null>(null);
@@ -131,6 +141,19 @@ export function VisitOutcomeSheet({
               />
             )}
           </FormField>
+        ) : null}
+
+        {shopLocation ? (
+          <View testID="shop-location" className="rounded-xl bg-slate-50 p-3" style={{gap: 8}}>
+            <Text variant="caption">
+              {shopLocation === 'saved' ? `📍 ${t('visitLoc.shopSaved')}` : t('visitLoc.shopNone')}
+            </Text>
+            {shopLocation === 'none' || canChangeShop ? (
+              <Button testID="save-shop-location" variant="secondary" loading={savingShop} onPress={onSaveShopLocation}
+                title={t(shopLocation === 'saved' ? 'visitLoc.changeShop' : 'visitLoc.saveShop')} />
+            ) : null}
+            <Text variant="caption">{t('visitLoc.notedOnSave')}</Text>
+          </View>
         ) : null}
 
         {!canSave && outcome !== null ? (

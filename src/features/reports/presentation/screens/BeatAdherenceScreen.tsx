@@ -6,9 +6,9 @@ import {downloadAndShare} from '@api/download';
 import {Button, EmptyState, ErrorState, Screen, Skeleton, Text} from '@components/ui';
 import type {BeatProgress} from '@features/beats/data/beats.remote';
 import {reasonLabel} from '@features/beats/presentation/components/VisitOutcomeSheet';
-import {adherenceRemote, type AdherenceReport} from '@features/reports/data/adherence.remote';
-import {useT} from '@/i18n';
-import {formatDisplayDate, todayIST} from '@utils/date';
+import {adherenceRemote, type AdherenceReport, type LocationFlag, type VisitLocationFlag} from '@features/reports/data/adherence.remote';
+import {useT, type TKey} from '@/i18n';
+import {formatDisplayDate, formatTimestamp, todayIST} from '@utils/date';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -90,6 +90,7 @@ export function BeatAdherenceScreen(): React.JSX.Element {
                       .map(([code, n]) => `${reasonLabel(t, code)} ${n}`).join(' · ') || '—'}
                   </Text>
                 ) : null}
+                {s.visitLocations?.length ? <VisitLocations userId={s.userId} rows={s.visitLocations} /> : null}
               </View>
             ))}
             <View className="mt-6 flex-row" style={{gap: 8}}>
@@ -129,6 +130,34 @@ function Rate({label, value, last}: {label: string; value: string; last: string}
       <Text className="text-xs text-slate-400">{label}</Text>
       <Text className="text-xl font-bold text-white">{value}%</Text>
       <Text className="text-xs text-slate-400">{t('adherence.lastWeek', {value: last})}</Text>
+    </View>
+  );
+}
+
+const FLAG_ICON: Record<LocationFlag, string> = {at_outlet: '🟢', elsewhere: '🔴', no_shop_location: '⚪', not_captured: '⚪'};
+const FLAGS: LocationFlag[] = ['at_outlet', 'elsewhere', 'not_captured', 'no_shop_location'];
+const distance = (m: number) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`);
+
+/** W7: a flag per visit — at the outlet, elsewhere, or not captured. No map, no trail. */
+function VisitLocations({userId, rows}: {userId: string; rows: VisitLocationFlag[]}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const counts = FLAGS.map(f => [f, rows.filter(r => r.flag === f).length] as const).filter(([, n]) => n > 0);
+  const label = (r: VisitLocationFlag) =>
+    r.flag === 'not_captured' ? `${t('visitLoc.flag.not_captured')}: ${t(`visitLoc.missing.${r.reason ?? 'not_sent'}` as TKey)}`
+      : r.flag === 'elsewhere' ? `${t('visitLoc.flag.elsewhere')} (${distance(r.metres ?? 0)})`
+      : t(`visitLoc.flag.${r.flag}` as TKey);
+  return (
+    <View className="mt-2 rounded-xl bg-white p-3">
+      <Pressable testID={`locations-${userId}`} accessibilityRole="button" onPress={() => setOpen(!open)}>
+        <Text className="text-sm font-semibold text-slate-900">📍 {t('visitLoc.reportTitle')} {open ? '▴' : '▾'}</Text>
+        <Text variant="caption">{counts.map(([f, n]) => `${FLAG_ICON[f]} ${t(`visitLoc.flag.${f}` as TKey)} ${n}`).join(' · ')}</Text>
+      </Pressable>
+      {open ? rows.map(r => (
+        <Text key={r.visitId} testID={`loc-${r.visitId}`} className="mt-1 text-xs text-slate-700">
+          {formatTimestamp(r.visitedAt)} · {r.customerName} — {FLAG_ICON[r.flag]} {label(r)}
+        </Text>
+      )) : null}
     </View>
   );
 }

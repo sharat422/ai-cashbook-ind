@@ -9,12 +9,14 @@ from sqlalchemy.orm import Session
 
 from ..discards import refuse_if_discarded
 from .. import adherence
+from .. import visit_location as vl
 from .. import beats as svc
 from ..calc import IST
 from ..database import get_db
 from ..deps import get_current_membership, require
-from ..errors import error_body
-from ..models import VISIT_OUTCOMES, AccessLog, Beat, BeatAssignment, BeatRetailer, Business, BusinessMember, User, Visit, now_iso
+from ..errors import AppError, error_body
+from ..models import (VISIT_OUTCOMES, AccessLog, Beat, BeatAssignment, BeatRetailer, Business, BusinessMember, Customer,
+                      User, Visit, now_iso)
 from ..rbac import BEATS_MANAGE, ENTRY_CREATE, role_can
 from ..security import get_current_user
 from ..validation import validate_amount, validate_date, validate_notes, validate_text
@@ -47,13 +49,17 @@ class VisitBody(BaseModel):
     promise_date: str | None = Field(default=None, alias="promiseDate")
     promise_amount: float | None = Field(default=None, alias="promiseAmount")
     visited_at: str | None = Field(default=None, alias="visitedAt")
+    # W7, when the business records visit location: the phone's reading, or why there isn't one.
+    location: vl.LocationIn | None = None
+    location_missing: str | None = Field(default=None, alias="locationMissing")
 
 
 def _with_list(db: Session, beat: Beat) -> dict:
     rows = svc.day_list(db, beat)
     # W3: today so far — visited ÷ planned, ordered ÷ visited, ordered ÷ planned (the server's count).
     progress = adherence.from_outcomes([r["today_visit"]["outcome"] if r["today_visit"] else None for r in rows])
-    return {**svc.beat_dto_with_team(db, beat), "retailers": rows, "progress": progress}
+    on = bool(db.get(Business, beat.business_id).record_visit_location)  # W7: the phone captures only when on
+    return {**svc.beat_dto_with_team(db, beat), "retailers": rows, "progress": progress, "record_location": on}
 
 
 def _claim_version(db: Session, beat: Beat, base_version: int | None = None) -> bool:
@@ -437,10 +443,12 @@ def record_visit(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Set the date the retailer promised to pay by.")
     promise_amount = validate_amount(body.promise_amount, "Promised amount") if body.promise_amount is not None else None
 
+    location, missing = vl.for_visit(bool(business.record_visit_location), body.location, body.location_missing,
+                                     visited_at)
     visit = Visit(business_id=business.id, beat_id=beat.id, customer_id=body.customer_id,
                   user_id=user.id, outcome=body.outcome, reason=reason,
                   promise_date=promise or None, promise_amount=promise_amount,
-                  visited_at=visited_at, client_id=client_id)
+                  visited_at=visited_at, client_id=client_id, location=location, location_missing=missing)
     db.add(visit)
     try:
         db.commit()
@@ -448,3 +456,33 @@ def record_visit(
         db.rollback()
         return svc.visit_dto(existing())
     return svc.visit_dto(visit)
+
+
+@router.post("/customers/{customer_id}/shop-location")
+def save_shop_location(
+    customer_id: str,
+    body: vl.LocationIn,
+    membership: tuple[Business, str] = Depends(get_current_membership),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """W7: "Save shop location here", standing in the shop. Staff can set it
+    once, for a shop on their beat; only the owner can change a saved one."""
+    business, role = membership
+    if not role_can(role, ENTRY_CREATE):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Your role doesn't allow this action.")
+    if not business.record_visit_location:
+        raise AppError(409, "visit_location_off", "Visit location is turned off for this business.")
+    customer = db.get(Customer, customer_id)
+    if customer is None or customer.business_id != business.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Customer not found")
+    owner = role_can(role, BEATS_MANAGE)
+    if not owner:
+        beats = db.scalars(select(BeatRetailer.beat_id).where(BeatRetailer.customer_id == customer.id)).all()
+        if not any(svc.is_assigned(db, b, user.id) for b in beats):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "This shop isn't on your beat.")
+        if customer.shop_location:
+            raise AppError(409, "shop_location_saved", "This shop's location is already saved. Ask the owner to change it.")
+    customer.shop_location = vl.for_shop(body, datetime.now(IST).isoformat(timespec="seconds"), user.id)
+    db.commit()
+    return {"customer_id": customer.id, "shop_location_saved": True}

@@ -67,7 +67,7 @@ definitions:
         bundle exec pod install
         # Native modules must be linked into this build, or the screen that
         # uses them fails at runtime (e.g. bank-statement / khata import).
-        for pod in react-native-document-picker; do
+        for pod in react-native-document-picker react-native-geolocation; do
           grep -q "^  - $pod " Podfile.lock || { echo "Missing native pod: $pod"; exit 1; }
         done
 

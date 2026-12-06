@@ -2,8 +2,11 @@ import React, {useState} from 'react';
 import {Alert, Pressable, RefreshControl, ScrollView, View} from 'react-native';
 
 import {EmptyState, ErrorState, Screen, Skeleton, Text} from '@components/ui';
-import type {Beat, BeatRetailer, VisitOutcome} from '@features/beats/data/beats.remote';
+import {beatsRemote, type Beat, type BeatRetailer, type VisitOutcome} from '@features/beats/data/beats.remote';
+import {readLocation} from '@features/beats/data/visitLocation';
 import {makeVisitClientId, useVisitQueue} from '@features/beats/data/visitQueue';
+import {usePermissions} from '@features/auth/hooks';
+import {PERMISSIONS} from '@features/auth/rbac';
 import {PromisesDueList} from '@features/beats/presentation/components/PromisesDue';
 import type {DueReminder} from '@features/reminders/data/reminders.remote';
 import {DueRemindersCard} from '@features/reminders/presentation/components/DueRemindersCard';
@@ -77,8 +80,40 @@ export function BeatDayListScreen({route, navigation}: AppScreenProps<'BeatDayLi
     );
   };
 
-  const onSave = (result: VisitOutcomeResult) => {
+  const {can} = usePermissions();
+  // W7: only when the owner turned it on — one reading as the visit is saved; a refusal still saves the visit.
+  const locating = !!query.data?.find((b: Beat) => b.id === open?.beatId)?.recordLocation;
+  const [reading, setReading] = useState(false);
+  const [savingShop, setSavingShop] = useState(false);
+
+  const onSaveShopLocation = async () => {
     if (!open) return;
+    setSavingShop(true);
+    try {
+      const r = await readLocation();
+      if (!('location' in r)) {
+        Alert.alert(t('visitLoc.noFixTitle'), t(`visitLoc.missing.${r.locationMissing}` as TKey));
+        return;
+      }
+      await beatsRemote.saveShopLocation(open.retailer.customerId, r.location);
+      setOpen({...open, retailer: {...open.retailer, shopLocationSaved: true}});
+      query.refetch();
+      Alert.alert(t('visitLoc.shopSaved'));
+    } catch (err) {
+      Alert.alert(t('form.couldNotSave'), err instanceof Error ? err.message : '');
+    } finally {
+      setSavingShop(false);
+    }
+  };
+
+  const onSave = async (result: VisitOutcomeResult) => {
+    if (!open) return;
+    let where = {};
+    if (locating) {
+      setReading(true);
+      where = await readLocation();
+      setReading(false);
+    }
     record.mutate(
       {
         clientId: makeVisitClientId(),
@@ -86,6 +121,7 @@ export function BeatDayListScreen({route, navigation}: AppScreenProps<'BeatDayLi
         customerId: open.retailer.customerId,
         visitedAt: new Date().toISOString(),
         ...result,
+        ...where,
       },
       {
         onSuccess: saved => {
@@ -270,9 +306,13 @@ export function BeatDayListScreen({route, navigation}: AppScreenProps<'BeatDayLi
         visible={open !== null}
         retailerName={open?.retailer.fullName ?? ''}
         dues={open?.retailer.outstandingAmount ?? 0}
-        saving={record.isPending}
+        saving={record.isPending || reading}
         onClose={() => setOpen(null)}
-        onSave={onSave}
+        onSave={r => void onSave(r)}
+        shopLocation={locating && open ? (open.retailer.shopLocationSaved ? 'saved' : 'none') : undefined}
+        canChangeShop={can(PERMISSIONS.BEATS_MANAGE)}
+        savingShop={savingShop}
+        onSaveShopLocation={() => void onSaveShopLocation()}
       />
       <ReceivePaymentSheet
         visible={paying !== null}
