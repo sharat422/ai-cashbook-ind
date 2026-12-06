@@ -5,6 +5,7 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {Customer} from '@features/customers/domain/entities';
 import type {LedgerEntry} from '@features/customers/domain/ledger';
 import type {ExpenseCategory} from '@features/expense/domain/entities';
+import type {PickedFile} from '@features/import/import.remote';
 import type {Item} from '@features/items/domain/entities';
 import type {EntryDetail} from '@features/transactions/domain/entities';
 import type {RecurringExpense} from '@features/recurring/domain/entities';
@@ -60,6 +61,10 @@ export type AppStackParamList = {
   CashCounter: undefined;
   Items: undefined;
   ItemForm: {item?: Item} | undefined;
+  /** I1: `file` when a spreadsheet was opened with Bolcash (WhatsApp, Files). */
+  ItemImport: {file?: PickedFile} | undefined;
+  /** I2: photos of a printed price list → a draft → the I1 import. */
+  PriceListScan: undefined;
   Recurring: undefined;
   RecurringForm: {recurring?: RecurringExpense} | undefined;
   Team: undefined;

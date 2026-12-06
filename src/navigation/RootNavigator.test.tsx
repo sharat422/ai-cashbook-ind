@@ -10,6 +10,7 @@ import {RootNavigator} from './RootNavigator';
 let mockStatus = 'unauthenticated';
 jest.mock('@react-navigation/native', () => ({
   NavigationContainer: ({children}: {children: React.ReactNode}) => children,
+  createNavigationContainerRef: () => ({isReady: () => false, navigate: () => undefined}),
 }));
 jest.mock('@config/constants', () => ({APP_CONFIG: {splashDurationMs: 0}}));
 jest.mock('@features/auth/hooks', () => ({useSyncBusiness: () => undefined}));

@@ -105,6 +105,8 @@ const GROUPS: Record<string, string[]> = {
     'features/sync/presentation/StockConflictScreen.tsx',
     'features/items/presentation/screens/ItemListScreen.tsx',
     'features/items/presentation/screens/ItemFormScreen.tsx',
+    'features/items/presentation/screens/ItemImportScreen.tsx', // I1: items from Excel/CSV
+    'features/items/presentation/screens/PriceListScanScreen.tsx', // I2: a printed price list
   ],
   'schemes setup': [
     'features/schemes/presentation/screens/SchemesScreen.tsx',

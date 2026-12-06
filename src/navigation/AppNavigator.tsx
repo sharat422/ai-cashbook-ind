@@ -29,6 +29,8 @@ import {BusinessScreen} from '@features/business/presentation/screens/BusinessSc
 import {AssistantScreen} from '@features/assistant/presentation/screens/AssistantScreen';
 import {ItemListScreen} from '@features/items/presentation/screens/ItemListScreen';
 import {ItemFormScreen} from '@features/items/presentation/screens/ItemFormScreen';
+import {ItemImportScreen} from '@features/items/presentation/screens/ItemImportScreen';
+import {PriceListScanScreen} from '@features/items/presentation/screens/PriceListScanScreen';
 import {RecurringListScreen} from '@features/recurring/presentation/screens/RecurringListScreen';
 import {RecurringFormScreen} from '@features/recurring/presentation/screens/RecurringFormScreen';
 import {BeatDayListScreen} from '@features/beats/presentation/screens/BeatDayListScreen';
@@ -112,6 +114,8 @@ const Guarded = {
   VansScreen: withPermission(VansScreen, PERMISSIONS.SETTINGS_MANAGE),
   ReminderRulesScreen: withPermission(ReminderRulesScreen, PERMISSIONS.SETTINGS_MANAGE),
   ItemFormScreen: withPermission(ItemFormScreen, PERMISSIONS.SETTINGS_MANAGE),
+  ItemImportScreen: withPermission(ItemImportScreen, PERMISSIONS.SETTINGS_MANAGE),
+  PriceListScanScreen: withPermission(PriceListScanScreen, PERMISSIONS.SETTINGS_MANAGE),
   RecurringFormScreen: withPermission(RecurringFormScreen, PERMISSIONS.SETTINGS_MANAGE),
   SchemeFormScreen: withPermission(SchemeFormScreen, PERMISSIONS.SETTINGS_MANAGE),
   TeamScreen: withPermission(TeamScreen, PERMISSIONS.TEAM_MANAGE),
@@ -157,6 +161,8 @@ export function AppNavigator(): React.JSX.Element {
         component={Guarded.ItemFormScreen}
         options={{presentation: 'modal'}}
       />
+      <Stack.Screen name="ItemImport" component={Guarded.ItemImportScreen} />
+      <Stack.Screen name="PriceListScan" component={Guarded.PriceListScanScreen} />
       <Stack.Screen name="Recurring" component={RecurringListScreen} />
       <Stack.Screen
         name="RecurringForm"

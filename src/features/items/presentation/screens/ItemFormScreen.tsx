@@ -34,6 +34,7 @@ export function ItemFormScreen({
   ];
 
   const [name, setName] = useState(editing?.name ?? '');
+  const [code, setCode] = useState(editing?.code ?? '');
   const [type, setType] = useState<ItemType>(editing?.type ?? 'product');
   const [salePrice, setSalePrice] = useState<number>(
     editing?.salePrice ?? NaN,
@@ -72,6 +73,7 @@ export function ItemFormScreen({
     }
     const draft: ItemDraft = {
       name: name.trim(),
+      code: code.trim() || null,
       type,
       salePrice,
       purchasePrice: Number.isNaN(purchasePrice) ? 0 : purchasePrice,
@@ -137,6 +139,11 @@ export function ItemFormScreen({
               }}
               maxLength={120}
             />
+          </FormField>
+
+          <FormField label={t('items.code')} hint={t('items.codeHint')}>
+            <TextField value={code} onChangeText={setCode} autoCapitalize="characters" maxLength={40}
+              testID="item-code" />
           </FormField>
 
           <FormField label={t('items.type')}>

@@ -117,6 +117,7 @@ def item_dto(m: Item) -> dict:
     return {
         "id": m.id,
         "name": m.name,
+        "code": m.code,
         "type": m.type,
         "sale_price": m.sale_price,
         "purchase_price": m.purchase_price,

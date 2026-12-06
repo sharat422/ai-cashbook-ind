@@ -4,6 +4,7 @@ import React, {useEffect, useState} from 'react';
 import {APP_CONFIG} from '@config/constants';
 import {useSyncBusiness} from '@features/auth/hooks';
 import {useInviteDeepLink} from '@features/team/presentation/useInviteDeepLink';
+import {useSharedFile} from '@features/items/presentation/useSharedFile';
 import {BusinessPickerScreen} from '@features/auth/screens/BusinessPickerScreen';
 import {SplashScreen} from '@features/auth/screens/SplashScreen';
 import {WelcomeScreen} from '@features/onboarding/presentation/screens/WelcomeScreen';
@@ -14,6 +15,7 @@ import {useAuthStatus, useAuthStore, useIsHydrated} from '@store/auth.store';
 import {useSessionDataReset} from '@store/sessionReset';
 import {AppNavigator} from './AppNavigator';
 import {AuthNavigator} from './AuthNavigator';
+import {navigationRef} from './navigationRef';
 import {OnboardingNavigator} from './OnboardingNavigator';
 
 /**
@@ -27,6 +29,8 @@ import {OnboardingNavigator} from './OnboardingNavigator';
  */
 export function RootNavigator(): React.JSX.Element {
   useInviteDeepLink(); // AC2: bolcash://invite/<token> from an email invite
+  const [navReady, setNavReady] = useState(false);
+  useSharedFile(navReady); // I1: a spreadsheet opened with Bolcash goes to the item import
   const hydrated = useIsHydrated();
   const status = useAuthStatus();
   const onboardingHydrated = useOnboardingStore(s => s.hydrated);
@@ -81,7 +85,7 @@ export function RootNavigator(): React.JSX.Element {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
       {status === 'unauthenticated' ? (
         <AuthNavigator />
       ) : status === 'pending-business' ? (

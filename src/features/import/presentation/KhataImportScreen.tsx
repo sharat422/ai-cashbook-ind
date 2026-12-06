@@ -26,7 +26,7 @@ const HISTORY_KEY = ['imports'];
 const LIST = 10;
 const NONE = 'none';
 
-const column = (i: number): string =>
+export const column = (i: number): string =>
   (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + (i % 26));
 
 /**

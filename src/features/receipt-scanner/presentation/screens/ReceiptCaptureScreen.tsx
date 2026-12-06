@@ -34,7 +34,7 @@ export function assetToAttachment(asset: Asset): Attachment | null {
  * model's size limit — so we downscale on device. "compatible" makes iOS hand
  * us a JPEG instead of a HEIC from the gallery.
  */
-const PHOTO_OPTIONS = {
+export const PHOTO_OPTIONS = {
   mediaType: 'photo',
   quality: 0.8,
   maxWidth: 2000,

@@ -8,6 +8,7 @@ import type {
 export interface ItemDto {
   id: string;
   name: string;
+  code?: string | null;
   type: string;
   sale_price: number;
   purchase_price: number;
@@ -31,6 +32,7 @@ export function toItem(dto: ItemDto): Item {
   return {
     id: dto.id,
     name: dto.name,
+    code: dto.code ?? null,
     type: (dto.type as ItemType) ?? 'product',
     salePrice: Number(dto.sale_price ?? 0),
     purchasePrice: Number(dto.purchase_price ?? 0),
@@ -56,6 +58,7 @@ export function toItemPage(dto: ItemPageDto): ItemPage {
 export function fromItemDraft(draft: ItemDraft): Record<string, unknown> {
   return {
     name: draft.name,
+    code: draft.code?.trim() || null,
     type: draft.type,
     sale_price: draft.salePrice,
     purchase_price: draft.purchasePrice,

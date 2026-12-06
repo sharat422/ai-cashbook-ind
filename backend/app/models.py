@@ -735,6 +735,9 @@ class Item(Base):
         ForeignKey("businesses.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(200), index=True)
+    # I1: the business's own item code (optional, one per item, any case). A re-imported
+    # file matches its items by this first, so a renamed item is still the same item.
+    code: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     type: Mapped[str] = mapped_column(String(20), default="product")  # product | service
     sale_price: Mapped[float] = mapped_column(Float, default=0.0)
     purchase_price: Mapped[float] = mapped_column(Float, default=0.0)

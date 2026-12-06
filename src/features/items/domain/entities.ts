@@ -22,6 +22,8 @@ export type ItemType = 'product' | 'service';
 
 export interface ItemDraft {
   name: string;
+  /** I1: the business's own item code (optional, one per item); imports match on it. */
+  code?: string | null;
   type: ItemType;
   /** Selling price per unit (before tax). */
   salePrice: number;
