@@ -9,7 +9,7 @@ import React from 'react';
 import {Alert} from 'react-native';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 
-import {NetworkError} from '@api/client';
+import {ApiError, NetworkError} from '@api/client';
 import {useStockQueue} from '@features/stock/data/stockQueue';
 
 import {BillScreen} from '@features/schemes/presentation/screens/BillScreen';
@@ -37,6 +37,7 @@ jest.mock('@features/stock/presentation/hooks', () => ({
   useVanStock: () => ({data: []}), // nothing in the van yet: booking doesn't need it
 }));
 jest.mock('@features/schemes/data/schemes.remote', () => ({
+  isOverLimit: jest.requireActual('@features/schemes/data/schemes.remote').isOverLimit,
   schemesRemote: {
     preview: async (i: {lines: {itemId: string; quantity: string}[]}) => ({
       lines: i.lines.map(l => ({itemId: l.itemId, name: 'Soap', unit: 'pcs', quantity: l.quantity, rate: '100.00',
@@ -156,7 +157,7 @@ test('the queue by beat: fill rate and short; deliver 6 of 10, then cancel the r
   await act(async () => { qty.props.onChangeText('6'); });
   await act(async () => { press(r, 'deliver-save'); });
   await settle();
-  expect(mockApi.bill).toHaveBeenCalledWith('o1', expect.stringMatching(/^bill_/), [{itemId: 'soap', quantity: '6'}]);
+  expect(mockApi.bill).toHaveBeenCalledWith('o1', expect.stringMatching(/^bill_/), [{itemId: 'soap', quantity: '6'}], false);
   expect(alert).toHaveBeenCalledWith('Bill B-26-27-7 saved', expect.any(String));
 
   await act(async () => { press(r, 'cancel-o1'); });
@@ -291,5 +292,25 @@ test("W6: the morning queue shows the order came from WhatsApp, with the retaile
   expect(r.root.findAll(n => n.props.testID === 'wa-o1').length).toBeGreaterThan(0);
   expect(r.root.findAll(n => n.props.testID === 'wa-o2')).toEqual([]); // booked on the beat: no WhatsApp line
   expect(words(r)).toContain('10 Maggi, 5 Aata');
+  act(() => r.unmount());
+});
+
+test('M1: delivering an order over the credit limit — the owner confirms and the bill is acknowledged', async () => {
+  mockRole = 'owner';
+  mockApi.queue.mockResolvedValue({date: '2026-12-05', beats: [{beatId: 'b1', beatName: 'North', fillRateToday: '0',
+    orders: [order()], totals: []}]});
+  mockApi.bill.mockRejectedValueOnce(new ApiError(409, 'This bill takes Gupta Stores over their credit limit by ₹1,000 …',
+    '', 'over_credit_limit', {over: '₹1,000'}));
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const r = await render(<OrderQueueScreen />);
+  await act(async () => { press(r, 'deliver-o1'); });
+  await act(async () => { press(r, 'deliver-save'); });
+  await settle();
+  expect(alert.mock.calls[0][0]).toBe('Over the credit limit');
+  const buttons = alert.mock.calls[0][2] as {text: string; onPress?: () => void}[];
+  await act(async () => { buttons.find(b => b.text === 'Save anyway')!.onPress!(); });
+  await settle();
+  expect(mockApi.bill.mock.calls[0][3]).toBe(false);
+  expect(mockApi.bill.mock.calls[1]).toEqual(['o1', mockApi.bill.mock.calls[0][1], [{itemId: 'soap', quantity: '10'}], true]);
   act(() => r.unmount());
 });

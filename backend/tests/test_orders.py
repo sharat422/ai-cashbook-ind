@@ -79,7 +79,7 @@ def test_delivery_takes_the_bills_checks_more_than_left_short_stock_and_retries(
     assert _book(client, owner.headers, cid, [(soap, 5)], key="o-2").json()["id"] == order["id"]  # a retry
     # More than is left on the order, or than the godown holds: refused, nothing changes.
     assert _deliver(client, owner.headers, order["id"], [(soap, 6)], "x").json()["code"] == "order_over_delivered"
-    assert _deliver(client, owner.headers, order["id"], [(soap, 3)], "y").json()["code"] == "stock_short_godown"
+    assert _deliver(client, owner.headers, order["id"], [(soap, 3)], "y").json()["code"] == "stock_short_lines"
     assert _deliver(client, owner.headers, order["id"], [(soap, 0)], "z").json()["code"] == "order_nothing_delivered"
     again = client.get(f"{API}/orders/{order['id']}", headers=owner.headers).json()
     assert (again["status"], _line(again, soap)["delivered"], again["bills"]) == ("booked", "0.000", [])

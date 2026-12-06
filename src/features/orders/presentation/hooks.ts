@@ -28,8 +28,9 @@ export function useOrderMutations() {
     }),
     // Billing at dispatch: stock, the retailer's balance, the beat and the scheme log change.
     bill: useMutation({
-      mutationFn: ({id, clientId, lines}: {id: string; clientId: string; lines: {itemId: string; quantity: string}[]}) =>
-        ordersRemote.bill(id, clientId, lines),
+      mutationFn: ({id, clientId, lines, acknowledgeOverLimit}: {id: string; clientId: string;
+        lines: {itemId: string; quantity: string}[]; acknowledgeOverLimit?: boolean}) =>
+        ordersRemote.bill(id, clientId, lines, acknowledgeOverLimit),
       onSuccess: refresh(STOCK_KEY, CUSTOMERS_KEY, LEDGER_KEY, BEATS_KEY, SCHEMES_KEY, 'items'),
     }),
     cancel: useMutation({mutationFn: (id: string) => ordersRemote.cancel(id), onSuccess: refresh()}),

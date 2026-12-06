@@ -1015,6 +1015,8 @@ class Bill(Base):
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
     # Made by delivering an order (W1); an order delivered in parts has a bill per delivery.
     order_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    # M1: saved over the retailer's credit limit, acknowledged by the owner — by how much (None: within it).
+    over_limit_by: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("business_id", "bill_number", name="uq_bill_number"),

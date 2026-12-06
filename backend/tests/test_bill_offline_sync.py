@@ -40,7 +40,7 @@ def test_a_queued_bill_for_stock_since_sold_is_refused_and_never_oversells(make_
     cid = add_customer(client, owner.headers, full_name="Lakshmi Kirana")["id"]
     assert _queued(client, owner.headers, cid, [(oil, 4)], "sold-first").status_code == 200
     late = _queued(client, owner.headers, cid, [(oil, 3)], "offline-late-bill")
-    assert late.status_code == 422 and "Only 1" in late.json()["detail"]
+    assert late.status_code == 422 and "in stock 1" in late.json()["detail"]
     assert _stock(client, owner.headers, oil)["godown"] == "1.000"  # never below zero
     with SessionLocal() as db:
         assert db.scalars(select(Bill).where(Bill.client_id == "offline-late-bill")).first() is None

@@ -108,6 +108,11 @@ export function BillDetailScreen({route}: AppScreenProps<'BillDetail'>): React.J
           </View>
         ))}
         <Text className="text-right text-base font-bold">{t('bill.total')}: {formatMoney(b.total)}</Text>
+        {b.overLimitBy ? (
+          <Text testID="bill-over-limit" className="text-right text-sm font-semibold text-danger">
+            {t('bill.savedOverLimit', {amount: formatMoney(b.overLimitBy)})}
+          </Text>
+        ) : null}
         {(b.reversals ?? []).map((r: NonNullable<Bill['reversals']>[number]) => (
           <Text key={r.id} testID={`reversal-${r.id}`} variant="caption">
             ↩ {t('bill.reversalLine', {number: r.billNumber, date: formatDisplayDate(r.date), amount: formatMoney(r.total)})}

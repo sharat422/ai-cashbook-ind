@@ -77,6 +77,7 @@ class DeliverBody(BaseModel):
     client_id: str = Field(alias="clientId", min_length=1, max_length=80)  # the bill's: a retry makes no 2nd bill
     date: str | None = None  # the bill's date; default today
     lines: list[DeliverLineBody]
+    acknowledge_over_limit: bool = Field(default=False, alias="acknowledgeOverLimit")  # M1: owner only
 
 
 # ------------------------------------------------------------------ helpers
@@ -530,7 +531,8 @@ def bill_order(
     # bill, or nothing at all if the bill is refused (stock short, month locked…).
     bill = billing.save(db, business, user, role, customer_id=order.customer_id, day=day,
                         location="van" if order.van_user_id else "godown", van_user_id=order.van_user_id,
-                        lines_in=to_bill, client_id=client_id, beat_id=order.beat_id, order_id=order.id)
+                        lines_in=to_bill, client_id=client_id, beat_id=order.beat_id, order_id=order.id,
+                        acknowledge_over_limit=body.acknowledge_over_limit)
     return {"order": _dto(db, business, order), "bill": billing.bill_dto(db, bill)}
 
 

@@ -78,8 +78,9 @@ export const ordersRemote = {
     apiRequest<FillRates>(`/orders/fill-rate?from=${from}&to=${to}`, {method: 'GET'}),
   load: (id: string, vanUserId: string | null) =>
     apiRequest<Order>(`/orders/${id}/load`, {method: 'POST', body: {vanUserId}}),
-  bill: (id: string, clientId: string, lines: {itemId: string; quantity: string}[]) =>
-    apiRequest<{order: Order; bill: Bill}>(`/orders/${id}/bill`, {method: 'POST', body: {clientId, lines}}),
+  bill: (id: string, clientId: string, lines: {itemId: string; quantity: string}[], acknowledgeOverLimit = false) =>
+    apiRequest<{order: Order; bill: Bill}>(`/orders/${id}/bill`, {method: 'POST',
+      body: {clientId, lines, ...(acknowledgeOverLimit ? {acknowledgeOverLimit} : {})}}),
   cancel: (id: string) => apiRequest<Order>(`/orders/${id}/cancel`, {method: 'POST'}),
   /** The owner's agreed rates (null: back to the item's price); each delivery's bill uses them. */
   setRates: (id: string, lines: {itemId: string; rate: string | null}[]) =>

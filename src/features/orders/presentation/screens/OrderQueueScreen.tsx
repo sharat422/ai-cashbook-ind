@@ -8,6 +8,7 @@ import {PERMISSIONS} from '@features/auth/rbac';
 import {formatMoney} from '@features/reconciliation/domain/money';
 import type {FillRates, Order, OrderStatus, QueueBeat} from '@features/orders/data/orders.remote';
 import {useFillRates, useOrderMutations, useOrderQueue} from '@features/orders/presentation/hooks';
+import {isOverLimit} from '@features/schemes/data/schemes.remote';
 import {makeBillClientId} from '@features/schemes/presentation/hooks';
 import {formatQty, isQty} from '@features/stock/domain/qty';
 import type {Van} from '@features/stock/data/stock.remote';
@@ -67,10 +68,10 @@ export function OrderQueueScreen({navigation}: Partial<AppScreenProps<'OrderQueu
   const lines = delivering ? delivering.lines.filter(l => Number(l.remaining) > 0) : [];
   const valid = lines.every(l => (qty[l.itemId] ?? '') === '' || isQty(qty[l.itemId], true))
     && lines.some(l => Number(qty[l.itemId]) > 0);
-  const saveDelivery = () => {
+  const saveDelivery = (acknowledgeOverLimit = false) => {
     if (!delivering) return;
     billOrder.mutate(
-      {id: delivering.id, clientId,
+      {id: delivering.id, clientId, acknowledgeOverLimit,
         lines: lines.map(l => ({itemId: l.itemId, quantity: qty[l.itemId] || '0'}))},
       {
         onSuccess: ({bill}) => {
@@ -78,7 +79,11 @@ export function OrderQueueScreen({navigation}: Partial<AppScreenProps<'OrderQueu
           Alert.alert(t('bill.savedTitle', {number: bill.billNumber}),
             t('bill.savedMsg', {total: formatMoney(bill.total), name: delivering.customerName}));
         },
-        onError: failed,
+        // M1: over the retailer's credit limit — the owner may bill anyway; staff are told to ask.
+        onError: e => (isOverLimit(e) && can(PERMISSIONS.DATA_VIEW)
+          ? Alert.alert(t('bill.overLimitTitle'), e.message, [{text: t('common.cancel'), style: 'cancel'},
+            {text: t('bill.saveAnyway'), style: 'destructive', onPress: () => saveDelivery(true)}])
+          : failed(e)),
       },
     );
   };
@@ -257,7 +262,7 @@ export function OrderQueueScreen({navigation}: Partial<AppScreenProps<'OrderQueu
           ))}
           <Text variant="caption" className="mb-3">{t('order.partHint')}</Text>
           <Button testID="deliver-save" title={t('order.deliverSave')} disabled={!valid}
-            loading={billOrder.isPending} onPress={saveDelivery} />
+            loading={billOrder.isPending} onPress={() => saveDelivery()} />
         </ScrollView>
       </BottomSheet>
       <BottomSheet visible={pricing !== null} onClose={() => setPricing(null)}

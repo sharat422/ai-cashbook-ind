@@ -11,7 +11,8 @@ import {usePermissions} from '@features/auth/hooks';
 import {PERMISSIONS} from '@features/auth/rbac';
 import {ItemPicker} from '@features/items/presentation/components/ItemPicker';
 import {formatMoney} from '@features/reconciliation/domain/money';
-import {schemesRemote, type BillInput, type BillPreview, type PreviewLine} from '@features/schemes/data/schemes.remote';
+import {isOverLimit, schemesRemote, shortLines, type BillInput, type BillPreview, type PreviewLine,
+  type ShortLine} from '@features/schemes/data/schemes.remote';
 import {makeBillClientId, useCreateBill} from '@features/schemes/presentation/hooks';
 import {ORDERS_KEY, useOrderMutations} from '@features/orders/presentation/hooks';
 import {orderDraftsRemote} from '@features/orders/data/orderDrafts.remote';
@@ -117,6 +118,16 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
     navigation.goBack();
   };
   const offline = preview.error instanceof NetworkError;
+  // M2: the lines the server found short, for the bill as it was sent (gone once it changes).
+  const [short, setShort] = useState<{key: string; lines: ShortLine[]} | null>(null);
+  const shortKey = JSON.stringify([input.location, input.vanUserId, input.lines]);
+  const shortNow = short?.key === shortKey ? short.lines : null;
+  // One tap bills what's there: only if every short item is a line here and something is left to bill.
+  const canBillAvailable = !!shortNow && shortNow.every(s => lines.some(l => l.itemId === s.itemId))
+    && lines.some(l => Number(shortNow.find(s => s.itemId === l.itemId)?.available ?? 1) > 0);
+  // M1: limit, owed, this bill, what's left — from the server's preview, before saving (bills only).
+  const credit = book ? null : preview.data?.credit ?? null;
+  const over = !!credit && Number(credit.overBy) > 0;
 
   const convertDraft = useMutation({
     mutationFn: (i: typeof orderInput) => orderDraftsRemote.convert(draftId!, i),
@@ -148,20 +159,38 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
       return queue(e instanceof WeakSignalError);
     }
     if (book) return saveOrder();
+    // M1: over the credit limit — the owner confirms first (the server refuses without it; staff can't).
+    if (over && seesAll) return confirmOver(t('bill.overLimitOwner', {amount: formatMoney(credit!.overBy)}));
+    sendBill();
+  };
+  type Extra = Pick<BillInput, 'acknowledgeOverLimit' | 'billAvailable'>;
+  const confirmOver = (message: string, extra: Extra = {}): void =>
+    Alert.alert(t('bill.overLimitTitle'), message, [{text: t('common.cancel'), style: 'cancel'},
+      {text: t('bill.saveAnyway'), style: 'destructive', onPress: () => sendBill({...extra, acknowledgeOverLimit: true})}]);
+  const sendBill = (extra: Extra = {}): void =>
     createBill.mutate(
-      input,
+      {...input, ...extra},
       {
         onSuccess: bill => {
+          const rest = extra.billAvailable && shortNow
+            ? t('bill.restBooked', {items: shortNow.map(s => `${s.name} ${formatQty(s.short, s.unit ?? undefined)}`).join(', ')})
+            : '';
+          if (rest) qc.invalidateQueries({queryKey: [ORDERS_KEY]});
           Alert.alert(
             t('bill.savedTitle', {number: bill.billNumber}),
-            t('bill.savedMsg', {total: formatMoney(bill.total), name: customer.fullName}),
+            [t('bill.savedMsg', {total: formatMoney(bill.total), name: customer.fullName}), rest].filter(Boolean).join('\n\n'),
           );
           navigation.goBack();
         },
-        onError: e => (e instanceof NetworkError ? queue() : Alert.alert(t('form.couldNotSave'), e.message)),
+        onError: e => {
+          const s = shortLines(e);
+          return e instanceof NetworkError ? queue()
+            : s ? setShort({key: shortKey, lines: s}) // M2: which items, and by how much
+            : isOverLimit(e) && seesAll ? confirmOver(e.message, extra) // the preview was a moment old
+            : Alert.alert(t('form.couldNotSave'), e.message);
+        },
       },
     );
-  };
 
   const p: BillPreview | undefined = preview.data;
   const ready = input.lines.length > 0 && input.lines.length === lines.length;
@@ -285,9 +314,49 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
           </View>
         ) : null}
 
+        {credit && !offline ? (
+          <View testID="bill-credit" className={`mt-3 rounded-2xl p-4 ${over ? 'bg-red-50' : 'bg-slate-50'}`} style={{gap: 4}}>
+            {([['bill.creditLimit', credit.limit], ['bill.creditOwed', credit.outstanding], ['bill.creditThisBill', credit.bill],
+              ['bill.creditRemaining', credit.remaining]] as const).map(([key, value]) => (
+              <View key={key} className="flex-row justify-between">
+                <Text className="text-sm text-slate-700">{t(key)}</Text>
+                <Text className={`text-sm font-semibold ${key === 'bill.creditRemaining' && over ? 'text-danger' : 'text-slate-900'}`}>
+                  {formatMoney(value)}
+                </Text>
+              </View>
+            ))}
+            {over ? (
+              <Text testID="bill-over-limit" className="mt-1 text-sm font-semibold text-danger">
+                {t(seesAll ? 'bill.overLimitOwner' : 'bill.overLimitStaff', {amount: formatMoney(credit.overBy)})}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {shortNow ? (
+          <View testID="bill-short" className="mt-3 rounded-2xl bg-amber-50 p-4" style={{gap: 4}}>
+            <Text className="text-sm font-semibold text-amber-900">{t('bill.shortTitle')}</Text>
+            {shortNow.map(s => (
+              <Text key={s.itemId} testID={`bill-short-${s.itemId}`} className="text-sm text-amber-900">
+                {t('bill.shortLine', {name: s.name, ordered: formatQty(s.ordered, s.unit ?? undefined),
+                  available: formatQty(s.available, s.unit ?? undefined), short: formatQty(s.short, s.unit ?? undefined)})}
+              </Text>
+            ))}
+            {canBillAvailable ? (
+              <>
+                <Button testID="bill-available" title={t('bill.billAvailable')} className="mt-2"
+                  loading={createBill.isPending} onPress={() => sendBill({billAvailable: true})} />
+                <Text variant="caption">{t('bill.billAvailableHint')}</Text>
+              </>
+            ) : (
+              <Text variant="caption">{t('bill.shortFix')}</Text>
+            )}
+          </View>
+        ) : null}
+
         <Text variant="caption" className="mt-4">{t(book ? 'order.hint' : 'bill.hint')}</Text>
         <Button testID="bill-save" title={t(book ? 'order.book' : 'bill.save')} className="mt-3"
-          disabled={!ready || (!p && !offline) || preview.isFetching}
+          disabled={!ready || (!p && !offline) || preview.isFetching || (over && !seesAll)}
           loading={createBill.isPending || bookOrder.isPending || convertDraft.isPending} onPress={save} />
       </ScrollView>
     </Screen>

@@ -7,6 +7,7 @@ godown or the salesperson's van. Bills carry no GST in this phase.
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 from sqlalchemy import func, select, update
@@ -18,6 +19,7 @@ from . import gst, stock
 from .beats import assert_beat_access
 from .calc import recompute_customer, today_iso
 from .errors import AppError
+from .rbac import DATA_VIEW, role_can
 from .models import (BeatRetailer, Bill, BillLine, BillSeries, Business, Customer, Item, LedgerEntry, Scheme,
                      SchemeApplication, SchemeItem, StockMove, User)
 from .schemes import ZERO, ZERO_QTY, Rule, evaluate, evaluate_bill, money
@@ -204,9 +206,101 @@ def preview_dto(c: dict) -> dict:
                                for x in c.get("bill_not_applied", [])]}
 
 
+def _inr(x: Decimal) -> str:
+    return f"₹{x:,.0f}" if x == x.to_integral_value() else f"₹{x:,.2f}"
+
+
+def credit_position(customer: Customer, total: Decimal) -> dict | None:
+    """M1: the retailer's credit limit against what they owe plus this bill (the
+    limit set on the customer, PUT /customers/{id}/credit-limit). None: no limit."""
+    if not customer.credit_limit or customer.credit_limit <= 0:
+        return None
+    limit = money(Decimal(str(customer.credit_limit)))
+    owed = money(Decimal(str(customer.outstanding_amount or 0)))
+    after = owed + total
+    return {"limit": f"{limit:.2f}", "outstanding": f"{owed:.2f}", "bill": f"{total:.2f}",
+            "remaining": f"{limit - after:.2f}", "overBy": f"{max(after - limit, ZERO):.2f}"}
+
+
+def check_credit(customer: Customer, total: Decimal, role: str, acknowledged: bool) -> Decimal | None:
+    """Over the limit: refused with the numbers unless acknowledged — and only the
+    owner (or accountant) may acknowledge. A warning, never a block for them."""
+    pos = credit_position(customer, total)
+    over = Decimal(pos["overBy"]) if pos else ZERO
+    if over <= 0:
+        return None
+    if not acknowledged:
+        raise AppError(409, "over_credit_limit",
+                       f"This bill takes {customer.full_name} over their credit limit by {_inr(over)} "
+                       f"(limit {_inr(Decimal(pos['limit']))}, owed {_inr(Decimal(pos['outstanding']))}, "
+                       f"this bill {_inr(total)}).",
+                       name=customer.full_name, over=_inr(over), limit=_inr(Decimal(pos["limit"])),
+                       outstanding=_inr(Decimal(pos["outstanding"])), total=_inr(total))
+    if not role_can(role, DATA_VIEW):
+        raise AppError(403, "over_limit_owner_only", "Only the owner can save a bill over the credit limit.")
+    return over
+
+
+def _needed(c: dict) -> dict[str, Decimal]:
+    """Stock out per item, in the bill's order: paid quantity plus free goods."""
+    needed: dict[str, Decimal] = {}
+    for ln in c["lines"]:
+        needed[ln["item_id"]] = needed.get(ln["item_id"], ZERO_QTY) + ln["quantity"]
+        a = ln["scheme"]
+        if a and a["benefit"].free_item_id and a["benefit"].free_qty > 0:
+            fid = a["benefit"].free_item_id
+            needed[fid] = needed.get(fid, ZERO_QTY) + a["benefit"].free_qty
+    return needed
+
+
+def _tracked(db: Session, business: Business, item_ids) -> dict[str, Item]:
+    return {i.id: i for i in db.scalars(select(Item).where(
+        Item.id.in_(list(item_ids)), Item.business_id == business.id,
+        Item.track_stock.is_(True)).order_by(Item.id)).all()}
+
+
+def shortages(db: Session, business: Business, where: stock.Place, c: dict) -> list[dict]:
+    """M2: every item the bill takes more of than `where` holds — ordered (paid +
+    free goods), available, short — before anything moves. A read: stock.take's
+    conditional UPDATE stays the backstop for a sale that lands in between."""
+    needed = _needed(c)
+    tracked = _tracked(db, business, needed)
+    have = stock.levels(db, business, list(tracked))
+    out = []
+    for item_id, q in needed.items():
+        a = have.get(item_id, {}).get(where, ZERO_QTY)
+        if item_id in tracked and q > a:
+            it = tracked[item_id]
+            out.append({"itemId": item_id, "name": it.name, "unit": it.unit, "ordered": _qty(q),
+                        "available": _qty(a), "short": _qty(q - a)})
+    return out
+
+
+def _short_lines(short: list[dict]) -> AppError:
+    detail = "; ".join(f"{s['name']}: ordered {_short(s['ordered'])}, in stock {_short(s['available'])}, "
+                       f"short by {_short(s['short'])} {s['unit'] or ''}".rstrip() for s in short)
+    return AppError(422, "stock_short_lines", f"Not enough stock — {detail}.",
+                    items=", ".join(s["name"] for s in short), lines=short)
+
+
+def _available_only(lines_in: list, short: list[dict]) -> tuple[list, list]:
+    """The bill cut to what's in stock, and the rest (the shortfall) to book."""
+    cut = {s["itemId"]: Decimal(s["short"]) for s in short}
+    keep, rest = [], []
+    for ln in lines_in:
+        q = stock.quantity(ln.quantity)
+        off = min(cut.get(ln.item_id, ZERO_QTY), q)
+        if q > off:
+            keep.append(SimpleNamespace(item_id=ln.item_id, quantity=q - off, rate=ln.rate))
+        if off > 0:
+            rest.append(SimpleNamespace(item_id=ln.item_id, quantity=off, rate=ln.rate))
+    return keep, rest
+
+
 def save(db: Session, business: Business, user: User, role: str, *, customer_id: str, day: str,
          location: str, van_user_id: str | None, lines_in: list, client_id: str | None,
-         beat_id: str | None = None, queued: bool = False, order_id: str | None = None) -> Bill:
+         beat_id: str | None = None, queued: bool = False, order_id: str | None = None,
+         acknowledge_over_limit: bool = False, bill_available: bool = False) -> Bill:
     # A retry of a bill already saved (a lost response, or the offline queue
     # syncing twice) returns that bill: one bill, one number.
     if client_id:
@@ -234,18 +328,25 @@ def save(db: Session, business: Business, user: User, role: str, *, customer_id:
             if not e["rule"].live_on(today):
                 raise AppError(409, "scheme_ended", f"Scheme '{e['rule'].name}' ended on {e['rule'].valid_to}, "
                                "after this bill was made offline.", scheme=e["rule"].name, date=e["rule"].valid_to)
+    # M2: every short line at once, before anything moves. "Bill the available
+    # quantities": the bill is cut to what's there and the shortfall is booked as
+    # an order (W1) for the godown — one commit with the bill, or neither.
+    short = shortages(db, business, where, c)
+    if short and bill_available:
+        from .routers.orders import new_order  # here: the orders router imports billing
+        lines_in, rest = _available_only(lines_in, short)
+        if rest:
+            new_order(db, business, user, role, customer_id=customer.id, beat_id=beat_id, lines=rest,
+                      client_id=f"short:{client_id}"[:80] if client_id else None, ordered_at=None)
+        c = compute(db, business, day, lines_in, customer_id=customer.id)
+        short = shortages(db, business, where, c)  # free goods on the smaller bill can still be short
+    if short:
+        raise _short_lines(short)
+    over_limit_by = check_credit(customer, c["total"], role, acknowledge_over_limit)  # M1: before any stock moves
 
     # Stock out: paid quantity plus free goods, for items whose stock is tracked.
-    needed: dict[str, Decimal] = {}
-    for ln in c["lines"]:
-        needed[ln["item_id"]] = needed.get(ln["item_id"], ZERO_QTY) + ln["quantity"]
-        a = ln["scheme"]
-        if a and a["benefit"].free_item_id and a["benefit"].free_qty > 0:
-            fid = a["benefit"].free_item_id
-            needed[fid] = needed.get(fid, ZERO_QTY) + a["benefit"].free_qty
-    tracked = {i.id: i for i in db.scalars(select(Item).where(
-        Item.id.in_(list(needed)), Item.business_id == business.id,
-        Item.track_stock.is_(True)).order_by(Item.id)).all()}
+    needed = _needed(c)
+    tracked = _tracked(db, business, needed)
     # Locks in one order everywhere (bills, returns): the business row (the
     # number) first, then stock rows by item id — two bills can't deadlock.
     number = next_bill_number(db, business, day)
@@ -258,7 +359,7 @@ def save(db: Session, business: Business, user: User, role: str, *, customer_id:
     bill = Bill(business_id=business.id, customer_id=customer.id, bill_number=number,
                 date=day, location=where[0], van_user_id=where[1], subtotal=c["subtotal"],
                 discount=c["discount"], total=c["total"], client_id=client_id,
-                created_by=user.id, order_id=order_id)
+                created_by=user.id, order_id=order_id, over_limit_by=over_limit_by)
     db.add(bill)
     db.flush()
     for ln in c["lines"]:
@@ -472,6 +573,7 @@ def bill_dto(db: Session, bill: Bill) -> dict:
                    "amount": f"{ln.amount:.2f}", "returned": bool(ln.returned),
                    "returnedQty": _qty(Decimal(ln.returned_qty or 0) if not ln.returned else ln.quantity)} for ln in lines],
         "schemes": [application_dto(a) for a in apps],
+        "overLimitBy": None if bill.over_limit_by is None else f"{bill.over_limit_by:.2f}",  # M1
     }
 
 
