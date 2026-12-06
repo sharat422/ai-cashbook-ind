@@ -64,6 +64,12 @@ const GROUPS: Record<string, string[]> = {
   // TE4, in the order they were audited.
   beats: [
     'features/beats/presentation/screens/BeatDayListScreen.tsx',
+    'features/orders/presentation/screens/OrderQueueScreen.tsx', // W1: the godown's order queue
+    'features/orders/presentation/screens/EveningOrdersScreen.tsx', // W6
+    'features/deliveries/presentation/screens/DriverDayScreen.tsx', // W2: the driver's day
+    'features/deliveries/presentation/screens/DeliveryStatusScreen.tsx',
+    'features/deliveries/presentation/components/DeliverySheet.tsx',
+    'features/deliveries/presentation/components/SignaturePad.tsx',
     'features/beats/presentation/screens/BeatLedgerScreen.tsx',
     'features/beats/presentation/screens/BeatPlanScreen.tsx',
     'features/beats/presentation/screens/VisitHistoryScreen.tsx',
@@ -76,6 +82,8 @@ const GROUPS: Record<string, string[]> = {
   ],
   reports: [
     'features/reports/presentation/screens/ReportsScreen.tsx',
+    'features/reports/presentation/screens/BeatAdherenceScreen.tsx', // W3
+    'components/form/MonthField.tsx', // GST and scheme reports' month
     'features/daily-summary/presentation/screens/DailySummaryScreen.tsx',
     'features/khata/presentation/screens/KhataDashboardScreen.tsx',
     'features/insights/presentation/screens/KhataInsightsScreen.tsx',
@@ -88,6 +96,8 @@ const GROUPS: Record<string, string[]> = {
   ],
   stock: [
     'features/stock/presentation/screens/StockScreen.tsx',
+    'features/stock/presentation/ExpiryRiskCard.tsx', // W4
+    'features/stock/presentation/screens/ReorderScreen.tsx', // W5
     'features/stock/presentation/screens/StockCountScreen.tsx',
     'features/stock/presentation/screens/StockHistoryScreen.tsx',
     'features/stock/presentation/screens/VanStockScreen.tsx',

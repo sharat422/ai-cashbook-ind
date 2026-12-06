@@ -31,13 +31,16 @@ export function StockMoveSheet({
   item,
   vans,
   ownVanOnly = false,
+  order,
   onClose,
 }: {
   action: StockAction | null;
   item: {id: string; name: string; unit: string | null; godown?: string; vanQty?: Record<string, string>;
-    purchasePrice?: number; units?: {unit: string; factor: string}[]} | null;
+    purchasePrice?: number; units?: {unit: string; factor: string}[]; perishable?: boolean} | null;
   vans: Van[];
   ownVanOnly?: boolean;
+  /** W5: a purchase received against this order — its supplier, what's still to come, its price. */
+  order?: {id: string; number: string; supplierId: string; supplierName: string; qty: string; unitPrice?: string | null};
   onClose: () => void;
 }): React.JSX.Element {
   const t = useT();
@@ -59,6 +62,8 @@ export function StockMoveSheet({
   const [supplierGstin, setSupplierGstin] = useState('');
   const [gstRate, setGstRate] = useState('');
   const [gstAmount, setGstAmount] = useState('');
+  const [batch, setBatch] = useState(''); // W4: optional; the expiry is required for a perishable item
+  const [expiry, setExpiry] = useState('');
   const [source, setSource] = useState<Source>({location: 'godown'});
   const [dest, setDest] = useState<Source | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,12 +78,21 @@ export function StockMoveSheet({
     setSupplierId(null);
     setUnitPrice(item?.purchasePrice ? String(item.purchasePrice) : '');
     setBillRef('');
+    setBatch('');
+    setExpiry('');
     setError(null);
     setDate(todayIST());
     setSource(ownVanOnly ? {location: 'van'} : {location: 'godown'});
     setDest(null);
     setClientId(makeStockClientId());
-  }, [action, item?.id, ownVanOnly]);
+    if (order) { // receiving against a purchase order
+      setSupplier(order.supplierName);
+      setSupplierId(order.supplierId);
+      setQty(String(Number(order.qty)));
+      if (order.unitPrice) setUnitPrice(order.unitPrice);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [action, item?.id, ownVanOnly, order?.id]);
 
   const pending = record.isPending || transfer.isPending;
 
@@ -112,11 +126,16 @@ export function StockMoveSheet({
         setError(t('stock.purchaseGstBoth'));
         return;
       }
+      if (item?.perishable && !expiry) {
+        setError(t('stock.expiryNeeded'));
+        return;
+      }
       record.mutate({...base, kind: 'purchase', location: 'godown', supplierId: supplierId ?? undefined,
         supplier: supplier.trim(),
         unitPrice: unitPrice.trim(), billRef: billRef.trim(),
         supplierGstin: supplierGstin.trim() || undefined,
-        gstRate: gstRate.trim() || undefined, gstAmount: gstAmount.trim() || undefined}, done);
+        gstRate: gstRate.trim() || undefined, gstAmount: gstAmount.trim() || undefined,
+        batch: batch.trim() || undefined, expiry: expiry || undefined, purchaseOrderId: order?.id}, done);
     } else {
       record.mutate(
         {...base, kind: 'sale', location: source.location,
@@ -132,6 +151,11 @@ export function StockMoveSheet({
       maxHeightClassName="max-h-[90%]">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap: 16, paddingBottom: 24}}>
         <Text className="text-base font-semibold text-slate-900">{item?.name}</Text>
+        {order ? (
+          <Text testID="receiving-po" className="text-sm font-semibold text-primary">
+            {t('reorder.receivingOn', {number: order.number, supplier: order.supplierName})}
+          </Text>
+        ) : null}
 
         {action === 'sale' && !ownVanOnly ? (
           <FormField label={t('stock.sellFrom')}>
@@ -263,6 +287,15 @@ export function StockMoveSheet({
                 </FormField>
               </View>
             </View>
+            {/* W4: the batch and its expiry — the soonest expiry is sold first. */}
+            <FormField label={t('stock.batch')} hint={t('common.optional')}>
+              <TextField testID="purchase-batch" value={batch} onChangeText={setBatch} maxLength={60}
+                autoCapitalize="characters" />
+            </FormField>
+            <FormField label={t('stock.expiry')} required={!!item?.perishable}
+              hint={item?.perishable ? t('stock.expiryPerishable') : t('common.optional')}>
+              <DateField value={expiry} onChange={setExpiry} maximumDate={new Date(2099, 11, 31)} />
+            </FormField>
           </>
         ) : null}
         <FormField label={t('form.date')} required>

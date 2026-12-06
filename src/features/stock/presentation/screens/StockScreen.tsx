@@ -10,6 +10,7 @@ import {formatQty} from '@features/stock/domain/qty';
 import {useStockLevels} from '@features/stock/presentation/hooks';
 import {StockMoveSheet, type StockAction} from '@features/stock/presentation/StockMoveSheet';
 import {vanLabel} from '@features/stock/presentation/vanLabel';
+import {ExpiryRiskCard} from '@features/stock/presentation/ExpiryRiskCard';
 import {useT} from '@/i18n';
 import type {AppScreenProps} from '@navigation/types';
 
@@ -58,6 +59,7 @@ export function StockScreen({navigation}: AppScreenProps<'Stock'>): React.JSX.El
               <FilterChip label={t('stock.all', {count: items.length})} selected={!lowOnly} onPress={() => setLowOnly(false)} />
               <FilterChip label={t('stock.lowFilter', {count: lowCount})} selected={lowOnly} onPress={() => setLowOnly(true)} />
             </View>
+            <ExpiryRiskCard vans={vans} canSegregate={canEdit} />
             {canEdit ? (
               <View className="flex-row" style={{gap: 8}}>
                 <Button title={t('stock.count')} variant="secondary" className="flex-1"

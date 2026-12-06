@@ -45,6 +45,7 @@ export function ItemFormScreen({
   const [hsnSac, setHsnSac] = useState(editing?.hsnSac ?? '');
   const [gstRate, setGstRate] = useState<number>(editing?.gstRate ?? 0);
   const [trackStock, setTrackStock] = useState(editing?.trackStock ?? false);
+  const [perishable, setPerishable] = useState(editing?.perishable ?? false);
   const [stockQty, setStockQty] = useState(''); // opening stock, create only
   const [threshold, setThreshold] = useState(
     editing?.lowStockThreshold == null ? '' : String(editing.lowStockThreshold),
@@ -80,6 +81,7 @@ export function ItemFormScreen({
       trackStock,
       stockQty: trackStock && !editing ? Number(stockQty) || 0 : 0,
       lowStockThreshold: trackStock && threshold.trim() ? Number(threshold) : null,
+      perishable: trackStock && perishable,
     };
 
     const onSuccess = () => navigation.goBack();
@@ -212,6 +214,11 @@ export function ItemFormScreen({
           {editing?.trackStock && type === 'product' ? (
             <ItemStockCard itemId={editing.id}
               onHistory={() => navigation.navigate('StockHistory', {itemId: editing.id, name: editing.name})} />
+          ) : null}
+          {trackStock ? (
+            <FormField label={t('items.perishable')} hint={t('items.perishableHint')}>
+              <SegmentedControl value={perishable} options={STOCK_OPTIONS} onChange={setPerishable} />
+            </FormField>
           ) : null}
           {trackStock ? (
             <FormField label={t('items.lowStockThreshold')} hint={t('items.lowStockHint')}>

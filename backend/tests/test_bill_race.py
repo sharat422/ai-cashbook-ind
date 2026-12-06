@@ -66,7 +66,7 @@ def test_a_bill_with_one_short_line_is_refused_whole(make_user, client):
     oil = _item(client, owner.headers, "Oil", price=100, opening=2)
     cid = add_customer(client, owner.headers, full_name="Ravi Stores")["id"]
     r = _bill(client, owner.headers, cid, [(soap, 5), (oil, 3)])
-    assert r.status_code == 422 and "Only 2" in r.json()["detail"]
+    assert r.status_code == 422 and "in stock 2" in r.json()["detail"]
     assert _stock(client, owner.headers, soap)["godown"] == "10.000"  # the soap line wasn't posted either
     assert _stock(client, owner.headers, oil)["godown"] == "2.000"
     with SessionLocal() as db:

@@ -17,6 +17,7 @@ export interface ItemDto {
   track_stock: boolean;
   stock_qty: number;
   low_stock_threshold?: number | null;
+  perishable?: boolean;
   created_at: string;
 }
 
@@ -39,6 +40,7 @@ export function toItem(dto: ItemDto): Item {
     trackStock: !!dto.track_stock,
     stockQty: Number(dto.stock_qty ?? 0),
     lowStockThreshold: dto.low_stock_threshold ?? null,
+    perishable: !!dto.perishable,
     createdAt: dto.created_at,
   };
 }
@@ -63,5 +65,6 @@ export function fromItemDraft(draft: ItemDraft): Record<string, unknown> {
     track_stock: draft.trackStock,
     stock_qty: draft.stockQty,
     low_stock_threshold: draft.lowStockThreshold ?? null,
+    perishable: !!draft.perishable,
   };
 }

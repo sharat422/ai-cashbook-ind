@@ -211,6 +211,12 @@ export function ReportsScreen(): React.JSX.Element {
                   <Text variant="caption">{t('reports.salesHint')}</Text>
                 </View>
               ) : null}
+              {data.expiryRisk && data.expiryRisk.batches > 0 ? (
+                <Text testID="reports-expiry" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+                  ⏳ {t('expiry.reportLine', {value: formatINR(data.expiryRisk.value), count: data.expiryRisk.batches,
+                    expired: data.expiryRisk.expired})}
+                </Text>
+              ) : null}
 
               <CategoryTable
                 title={t('reports.incomeByCategory')}

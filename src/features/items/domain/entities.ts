@@ -37,6 +37,8 @@ export interface ItemDraft {
   stockQty: number;
   /** Low-stock alert below this total; null = no alert. */
   lowStockThreshold?: number | null;
+  /** W4: a purchase needs an expiry date (dairy, bread…). */
+  perishable?: boolean;
 }
 
 export interface Item extends ItemDraft {

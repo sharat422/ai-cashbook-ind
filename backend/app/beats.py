@@ -275,6 +275,7 @@ def day_list(db: Session, beat: Beat) -> list[dict]:
             "promise": {k: v for k, v in promises[c.id].items() if k not in ("beat_id", "made_at")}
             if c.id in promises else None,
             "today_visit": visit_dto(today_visit[c.id]) if c.id in today_visit else None,
+            "shop_location_saved": c.shop_location is not None,  # W7: never the coordinates
         })
     return out
 

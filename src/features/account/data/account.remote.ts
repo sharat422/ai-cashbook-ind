@@ -15,6 +15,7 @@ export interface BusinessUpdate {
   upiId?: string;
   /** "" = the business name. */
   upiPayeeName?: string;
+  recordVisitLocation?: boolean;
 }
 
 export interface DeleteResult {

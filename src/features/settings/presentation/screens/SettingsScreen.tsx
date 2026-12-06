@@ -26,6 +26,7 @@ import {
   SUPPORTED_APP_LANGUAGES,
 } from '@features/auth/utils/languagePreference';
 import {BusinessSwitcher} from '@features/auth/components/BusinessSwitcher';
+import {VisitLocationSetting} from '@features/beats/presentation/components/VisitLocationSetting';
 import {JoinInviteCard} from '@features/team/presentation/JoinInviteCard';
 import {usePermissions} from '@features/auth/hooks';
 import {PERMISSIONS} from '@features/auth/rbac';
@@ -419,9 +420,17 @@ export function SettingsScreen({
           rows={[
             canManageSettings && {title: t('settings.itemCatalog'), onPress: () => navigation.navigate('Items')},
             canData && {title: t('stock.title'), onPress: () => navigation.navigate('Stock')},
+            canData && {title: t('reorder.title'), onPress: () => navigation.navigate('Reorder')},
+            can(PERMISSIONS.ENTRY_CREATE) && {title: t('order.queueTitle'), onPress: () => navigation.navigate('OrderQueue')},
+            can(PERMISSIONS.ENTRY_CREATE) && {title: t('drafts.title'), onPress: () => navigation.navigate('EveningOrders')},
+            canData
+              ? {title: t('deliveryStatus.title'), onPress: () => navigation.navigate('DeliveryStatus')}
+              : can(PERMISSIONS.ENTRY_CREATE) && {title: t('day.title'), onPress: () => navigation.navigate('DriverDay')},
+            can(PERMISSIONS.REPORTS_VIEW) && {title: t('adherence.title'), onPress: () => navigation.navigate('BeatAdherence')},
             canData && {title: t('schemes.title'), onPress: () => navigation.navigate('Schemes')},
           ]}>
           {canManageSettings ? <BillPrefixCard /> : null}
+          {canManageSettings ? <VisitLocationSetting /> : null}
         </Group>
 
         <Group

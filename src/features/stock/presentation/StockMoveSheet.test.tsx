@@ -156,3 +156,48 @@ test('S6: a quantity can be entered in another unit of the item', async () => {
   expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({unit: undefined}), expect.anything());
   act(() => r.unmount());
 });
+
+test('W4: a perishable item needs an expiry; the batch and expiry go with the purchase', async () => {
+  const {DateField} = jest.requireActual('@components/form') as typeof import('@components/form');
+  let r!: ReactTestRenderer;
+  await act(async () => {
+    r = create(wrap(<StockMoveSheet action="purchase" item={{...item, perishable: true}} vans={[]} onClose={jest.fn()} />));
+  });
+  await act(async () => { await new Promise(res => setTimeout(res, 0)); });
+  const typeIn = async (id: string, v: string) => {
+    await act(async () => { r.root.findAll(n => n.props.testID === id && n.props.onChangeText)[0].props.onChangeText(v); });
+  };
+  await typeIn('purchase-supplier', 'Dairy Co');
+  await typeQty(r, '10');
+  await typeIn('purchase-price', '20');
+  await typeIn('purchase-bill', 'D-1');
+  await submit(r);
+  expect(mockRecord).not.toHaveBeenCalled();
+  const shown = r.root.findAll(n => (n.type as unknown) === 'Text')
+    .map(n => [n.props.children].flat(Infinity).filter(x => typeof x === 'string').join('')).join(' | ');
+  expect(shown).toContain('Enter the expiry date: this item is perishable.');
+
+  await typeIn('purchase-batch', 'A1');
+  const expiryField = r.root.findAllByType(DateField).find(f => f.props.maximumDate)!;
+  await act(async () => { expiryField.props.onChange('2099-01-31'); });
+  await submit(r);
+  expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({
+    kind: 'purchase', batch: 'A1', expiry: '2099-01-31'}), expect.anything());
+  act(() => r.unmount());
+});
+
+test('W5: receiving against a purchase order sends it, from the order\'s supplier', async () => {
+  let r!: ReactTestRenderer;
+  await act(async () => {
+    r = create(wrap(<StockMoveSheet action="purchase" item={item} vans={[]} onClose={jest.fn()}
+      order={{id: 'po1', number: 'PO-1', supplierId: 'sup1', supplierName: 'Sharma Traders', qty: '12.000', unitPrice: '80.00'}} />));
+  });
+  await act(async () => { await new Promise(res => setTimeout(res, 0)); });
+  expect(r.root.findAll(n => n.props.testID === 'receiving-po').length).toBeGreaterThan(0);
+  await act(async () => { r.root.findAll(n => n.props.testID === 'purchase-bill' && n.props.onChangeText)[0].props.onChangeText('SH-9'); });
+  await submit(r);
+  expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({
+    kind: 'purchase', quantity: '12', supplierId: 'sup1', supplier: 'Sharma Traders', unitPrice: '80.00',
+    billRef: 'SH-9', purchaseOrderId: 'po1'}), expect.anything());
+  act(() => r.unmount());
+});

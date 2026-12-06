@@ -69,6 +69,10 @@ class BillBody(BaseModel):
     beat_id: str | None = Field(default=None, alias="beatId")  # feeds that beat's daily close
     queued: bool = False  # sent from the offline queue: schemes are re-checked against today
     lines: list[LineBody]
+    # M1: the owner saw "over the credit limit" and saves anyway (staff can't).
+    acknowledge_over_limit: bool = Field(default=False, alias="acknowledgeOverLimit")
+    # M2: some lines were short — bill what's in stock; the rest is booked as an order.
+    bill_available: bool = Field(default=False, alias="billAvailable")
 
 
 def _q(x) -> str:
@@ -244,8 +248,11 @@ def preview_bill(
 ) -> dict:
     """Lines, scheme lines and totals the server will save — nothing is saved."""
     business, _ = _member(membership)
-    return billing.preview_dto(billing.compute(db, business, validate_date(body.date), body.lines,
-                                               customer_id=body.customer_id))
+    c = billing.compute(db, business, validate_date(body.date), body.lines, customer_id=body.customer_id)
+    customer = db.get(Customer, body.customer_id)
+    # M1: the limit, what's owed, this bill and what's left — shown before saving.
+    credit = billing.credit_position(customer, c["total"]) if customer and customer.business_id == business.id else None
+    return {**billing.preview_dto(c), "credit": credit}
 
 
 @router.post("/bills")
@@ -256,11 +263,17 @@ def create_bill(
     db: Session = Depends(get_db),
 ) -> dict:
     business, role = _member(membership)
+    # Only the owner types a rate (the app shows the box to no one else); staff
+    # bill at the item's price. Not in billing.save: an order's delivery by staff
+    # carries the rate the owner agreed on that order.
+    if not role_can(role, ENTRY_EDIT) and any(ln.rate not in (None, "") for ln in body.lines):
+        raise HTTPException(403, "Only the owner can change a rate.")
     bill = billing.save(db, business, user, role, customer_id=body.customer_id,
                         day=validate_date(body.date), location=body.location,
                         van_user_id=body.van_user_id, lines_in=body.lines,
                         client_id=body.client_id, beat_id=body.beat_id,
-                        queued=body.queued)
+                        queued=body.queued, acknowledge_over_limit=body.acknowledge_over_limit,
+                        bill_available=body.bill_available)
     return billing.bill_dto(db, bill)
 
 

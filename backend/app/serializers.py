@@ -127,6 +127,7 @@ def item_dto(m: Item) -> dict:
         "stock_qty": m.stock_qty,
         "low_stock_threshold": None if m.low_stock_threshold is None
         else float(m.low_stock_threshold),
+        "perishable": bool(m.perishable),
         "created_at": m.created_at,
     }
 
@@ -169,4 +170,5 @@ def business_dto(m: Business) -> dict:
         # Every member's phone builds payment QRs from these (staff included).
         "upiId": m.upi_id,
         "upiPayeeName": m.upi_payee_name,
+        "recordVisitLocation": bool(m.record_visit_location),
     }

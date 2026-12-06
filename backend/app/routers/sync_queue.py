@@ -22,14 +22,14 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import require
 from ..errors import AppError
-from ..models import (AccessLog, Bill, Business, Customer, DiscardedEntry, Expense, Income, LedgerEntry, StockMove,
+from ..models import (AccessLog, Bill, Business, Customer, DiscardedEntry, Expense, Income, LedgerEntry, Order, StockMove,
                       User, Visit)
 from ..rbac import ENTRY_DELETE
 from ..security import get_current_user
 
 router = APIRouter(tags=["sync"])
 
-Kind = Literal["income", "expense", "ledger", "visit", "stock", "bill"]
+Kind = Literal["income", "expense", "ledger", "visit", "stock", "bill", "order"]
 
 
 class DiscardBody(BaseModel):
@@ -46,7 +46,8 @@ def _on_server(db: Session, business: Business, kind: str, client_id: str) -> bo
         q = select(LedgerEntry.id).join(Customer, Customer.id == LedgerEntry.customer_id).where(
             Customer.business_id == business.id, LedgerEntry.client_id == client_id)
     else:
-        model = {"income": Income, "expense": Expense, "visit": Visit, "stock": StockMove, "bill": Bill}[kind]
+        model = {"income": Income, "expense": Expense, "visit": Visit, "stock": StockMove, "bill": Bill,
+                 "order": Order}[kind]
         q = select(model.id).where(model.business_id == business.id, model.client_id == client_id)
     return db.scalars(q).first() is not None
 

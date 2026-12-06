@@ -9,12 +9,13 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
     UniqueConstraint,
 )
-from sqlalchemy import text
+from sqlalchemy import false, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .crypto import EncryptedText
@@ -86,6 +87,8 @@ class Business(Base):
     business_type: Mapped[str] = mapped_column(String(60))
     state: Mapped[str] = mapped_column(String(80))
     gst_registered: Mapped[bool] = mapped_column(Boolean, default=False)
+    # W7: the phone notes where a visit was saved, once, at that moment (owner opt-in; off = no location at all).
+    record_visit_location: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # The seller's own GSTIN, printed on every GST invoice; its first two
     # digits are the seller's state for CGST/SGST vs IGST.
     gstin: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
@@ -190,6 +193,8 @@ class Customer(Base):
     # The statement link / PDF / printed ledger language; None = the business default (ST5).
     statement_language: Mapped[str | None] = mapped_column(String(10), nullable=True)
     business_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # W7: the shop's own location, JSON {lat, lng, accuracy, at, by}; visits are flagged against it.
+    shop_location: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     address: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     notes: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     outstanding_amount: Mapped[float] = mapped_column(Float, default=0.0)
@@ -706,6 +711,11 @@ class Visit(Base):
     # Open until payments saved after the visit add up to it (beats.open_promises).
     promise_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     visited_at: Mapped[str] = mapped_column(String(40))  # ISO, +05:30 (IST)
+    # W7, only when the business records visit location: where the phone was when the visit was saved,
+    # JSON {lat, lng, accuracy, at} — or why it wasn't captured (denied / unavailable / timeout /
+    # imprecise / not_sent). Both empty: the setting was off. Owner and accountant only.
+    location: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
+    location_missing: Mapped[str | None] = mapped_column(String(20), nullable=True)
     # Offline sync key: a retried upload returns the first row, never a second.
     client_id: Mapped[str] = mapped_column(String(80))
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
@@ -736,10 +746,15 @@ class Item(Base):
     stock_qty: Mapped[float] = mapped_column(Float, default=0.0)
     # Alert when total stock is below this; None = no alert.
     low_stock_threshold: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True)
+    # W4: a perishable item can't be bought in without an expiry date.
+    perishable: Mapped[bool] = mapped_column(Boolean, default=False)
+    # W5: days of sales to keep in stock when reordering (None: 21).
+    cover_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
 
 
-STOCK_KINDS = ("opening", "purchase", "sale", "transfer", "count")
+# expired / damaged (W4): stock taken out of what can be sold, never an edit.
+STOCK_KINDS = ("opening", "purchase", "sale", "transfer", "count", "expired", "damaged")
 
 
 class StockMove(Base):
@@ -787,12 +802,87 @@ class StockMove(Base):
     reversed_by: Mapped[str | None] = mapped_column(String(40), nullable=True)
     gst_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     gst_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # W4: which batches this move put in or took out, as JSON
+    # [{"batch": "A", "expiry": "2026-12-15", "qty": "5.000"}]; none for unbatched stock.
+    batches: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # W5: a purchase received against this purchase order.
+    purchase_order_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     created_by: Mapped[str | None] = mapped_column(String(40), nullable=True)
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
 
     __table_args__ = (
         # Retry-safe: the app's client_id goes on the first move of a request only.
         UniqueConstraint("business_id", "client_id", name="uq_stock_move_client"),
+    )
+
+
+PO_STATUSES = ("ordered", "part_received", "received", "cancelled")
+
+
+class PurchaseOrder(Base):
+    """W5: what the owner ordered from one supplier, awaiting delivery. Stock
+    arrives as ordinary purchases (stock.record) linked to it, which count
+    against each line: ordered → partly received → received (or cancelled:
+    nothing more is expected)."""
+
+    __tablename__ = "purchase_orders"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    number: Mapped[str] = mapped_column(String(20))  # PO-1, PO-2…
+    supplier_id: Mapped[str] = mapped_column(String(40), index=True)
+    supplier_name: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(16), default="ordered")  # PO_STATUSES
+    ordered_on: Mapped[str] = mapped_column(String(10))
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(40))
+    cancelled_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    client_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+
+    __table_args__ = (
+        UniqueConstraint("business_id", "number", name="uq_po_number"),
+        UniqueConstraint("business_id", "client_id", name="uq_po_client"),
+        CheckConstraint("status IN ('ordered', 'part_received', 'received', 'cancelled')", name="ck_po_status"),
+    )
+
+
+class PurchaseOrderLine(Base):
+    __tablename__ = "purchase_order_lines"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    order_id: Mapped[str] = mapped_column(ForeignKey("purchase_orders.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[str] = mapped_column(String(40))
+    item_name: Mapped[str] = mapped_column(String(200))
+    unit: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    ordered_qty: Mapped[Decimal] = mapped_column(Numeric(12, 3))  # base units
+    received_qty: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=Decimal("0"))
+    unit_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)  # expected, per base unit
+
+    __table_args__ = (CheckConstraint("received_qty >= 0 AND received_qty <= ordered_qty", name="ck_po_line_received"),)
+
+
+class StockBatch(Base):
+    """W4: how much of one batch (and expiry) is at one place. An addition to
+    StockLevel, which stays the place's total and the one the conditional
+    UPDATE guards: stock with no batch is simply the level less these rows.
+    batch / expiry are "" when not given (so the unique key works)."""
+
+    __tablename__ = "stock_batches"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[str] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), index=True)
+    location: Mapped[str] = mapped_column(String(10))  # godown | van
+    van_key: Mapped[str] = mapped_column(String(40), default="")
+    batch: Mapped[str] = mapped_column(String(60), default="")
+    expiry: Mapped[str] = mapped_column(String(10), default="")  # YYYY-MM-DD or ""
+    qty: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=Decimal("0"))
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+
+    __table_args__ = (
+        UniqueConstraint("business_id", "item_id", "location", "van_key", "batch", "expiry", name="uq_stock_batch"),
+        CheckConstraint("qty >= 0", name="ck_stock_batch_not_negative"),
     )
 
 
@@ -923,6 +1013,10 @@ class Bill(Base):
     status: Mapped[str | None] = mapped_column(String(16), nullable=True)  # cancelled | partly_returned
     created_by: Mapped[str | None] = mapped_column(String(40), nullable=True)
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+    # Made by delivering an order (W1); an order delivered in parts has a bill per delivery.
+    order_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    # M1: saved over the retailer's credit limit, acknowledged by the owner — by how much (None: within it).
+    over_limit_by: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("business_id", "bill_number", name="uq_bill_number"),
@@ -959,9 +1053,174 @@ class BillLine(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3))
     rate: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
-    returned: Mapped[bool] = mapped_column(Boolean, default=False)  # on the original, once reversed
+    returned: Mapped[bool] = mapped_column(Boolean, default=False)  # on the original, once fully reversed
+    # Returned so far in parts (W2: short at the door); the line is `returned` once it reaches quantity.
+    returned_qty: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=Decimal("0"))
     # The rate was typed on the bill and isn't the item's sale price at the time.
     rate_changed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+ORDER_STATUSES = ("booked", "loaded", "part_billed", "billed", "refused", "cancelled")
+
+
+class Order(Base):
+    """A retailer's order (W1), booked on the beat: booked → loaded (on a van)
+    → billed at dispatch, partly or fully (billing.save: the stock, ledger and
+    schemes; the invoice goes out with the goods). The driver confirms at the
+    door (W2, Delivery): what wasn't taken goes back by a reversal bill and back
+    on the order. Refused: the retailer turned it away. Cancelled: nothing more
+    will be sent. Booking takes no stock."""
+
+    __tablename__ = "orders"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[str] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    beat_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    created_by: Mapped[str] = mapped_column(String(40))  # the salesman who booked it
+    status: Mapped[str] = mapped_column(String(16), default="booked")  # ORDER_STATUSES
+    # The van it's loaded on (that person's van stock); None: it goes from the godown.
+    van_user_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    ordered_on: Mapped[str] = mapped_column(String(10), index=True)  # IST date: fill rate's day
+    ordered_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+    loaded_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    delivered_at: Mapped[str | None] = mapped_column(String(40), nullable=True)  # the last delivery
+    cancelled_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    client_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # W6: booked from a WhatsApp message in the Evening orders inbox (its text stays on the draft).
+    draft_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("business_id", "client_id", name="uq_order_client"),
+        CheckConstraint("status IN ('booked', 'loaded', 'part_billed', 'billed', 'refused', 'cancelled')",
+                        name="ck_order_status"),
+    )
+
+
+class OrderLine(Base):
+    """What was ordered and, so far, delivered (billed, less what came back at
+    the door) — both stored, so the fill rate is the server's sum, never the phone's."""
+
+    __tablename__ = "order_lines"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    order_id: Mapped[str] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[str] = mapped_column(String(40))  # no FK: history outlives the item
+    item_name: Mapped[str] = mapped_column(String(200))
+    unit: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    ordered_qty: Mapped[Decimal] = mapped_column(Numeric(12, 3))
+    delivered_qty: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=Decimal("0"))
+    # A rate the owner agreed (when booking or on the queue); the bill uses it.
+    # None: the item's sale price when it's delivered.
+    rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # The scheme the line got when it was booked (shown to the godown); the bill
+    # applies schemes again on what is actually delivered.
+    scheme_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    __table_args__ = (CheckConstraint("delivered_qty >= 0 AND delivered_qty <= ordered_qty",
+                                      name="ck_order_line_delivered"),)
+
+
+DRAFT_STATUSES = ("new", "converted", "ignored")
+DRAFT_IGNORE_REASONS = ("duplicate", "cancelled", "unclear")
+
+
+class OrderDraft(Base):
+    """W6: a retailer's WhatsApp order, pasted into the Evening orders inbox as
+    it came. Triage is human: someone matches the retailer and builds the order
+    lines (a W1 order, booked) — or ignores it with a reason. Nothing is read
+    or posted automatically. The message stays here, linked from the order."""
+
+    __tablename__ = "order_drafts"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[str | None] = mapped_column(String(40), nullable=True)  # matched retailer
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)  # as normalised (10 digits)
+    message: Mapped[str] = mapped_column(EncryptedText)
+    received_at: Mapped[str] = mapped_column(String(40))  # ISO, IST
+    status: Mapped[str] = mapped_column(String(12), default="new")  # DRAFT_STATUSES
+    ignore_reason: Mapped[str | None] = mapped_column(String(12), nullable=True)  # DRAFT_IGNORE_REASONS
+    note: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
+    order_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(40))
+    closed_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    client_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+
+    __table_args__ = (
+        UniqueConstraint("business_id", "client_id", name="uq_order_draft_client"),
+        CheckConstraint("status IN ('new', 'converted', 'ignored')", name="ck_order_draft_status"),
+    )
+
+
+DELIVERY_OUTCOMES = ("delivered", "short", "refused", "not_attempted")
+DELIVERY_REASONS = ("refused", "damaged", "shop_closed", "address", "no_payment", "other")
+
+
+class Delivery(Base):
+    """What happened at the door (W2): the proof of delivery for a bill (the
+    driver's received quantities, the receiver, a signature or photo), or a
+    refusal / not-attempted with its reason, for a bill or an order not yet
+    billed. Anything not taken goes back by a reversal bill (reversal_bill_id)."""
+
+    __tablename__ = "deliveries"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[str] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    bill_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    beat_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    driver_user_id: Mapped[str] = mapped_column(String(40), index=True)  # who recorded it at the door
+    day: Mapped[str] = mapped_column(String(10), index=True)  # IST date
+    outcome: Mapped[str] = mapped_column(String(16))  # DELIVERY_OUTCOMES
+    reason: Mapped[str | None] = mapped_column(String(20), nullable=True)  # DELIVERY_REASONS
+    note: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
+    receiver_name: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
+    # [{itemId, name, unit, billed, delivered, short}] as sent and checked.
+    lines: Mapped[str] = mapped_column(Text, default="[]")
+    reversal_bill_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    client_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+
+    __table_args__ = (
+        UniqueConstraint("business_id", "client_id", name="uq_delivery_client"),
+        CheckConstraint("outcome IN ('delivered', 'short', 'refused', 'not_attempted')", name="ck_delivery_outcome"),
+    )
+
+
+class DeliveryProof(Base):
+    """The one proof a delivery may carry: a signature drawn on the phone (an
+    SVG the server builds from the strokes) or a photo of the signed invoice.
+    In the database, not on the server's disk (which a redeploy wipes), and
+    read only through the signed-in API."""
+
+    __tablename__ = "delivery_proofs"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    delivery_id: Mapped[str] = mapped_column(ForeignKey("deliveries.id", ondelete="CASCADE"), unique=True)
+    kind: Mapped[str] = mapped_column(String(10))  # signature | photo
+    content_type: Mapped[str] = mapped_column(String(40))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+
+
+class DriverDay(Base):
+    """A driver's day closed (W2): only once every order they carried has an
+    outcome. summary: the settlement as it stood when closed."""
+
+    __tablename__ = "driver_days"
+    __table_args__ = (UniqueConstraint("business_id", "user_id", "day", name="uq_driver_day"),)
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(String(40))
+    day: Mapped[str] = mapped_column(String(10))
+    closed_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+    closed_by: Mapped[str] = mapped_column(String(40))
+    summary: Mapped[str] = mapped_column(Text, default="{}")
 
 
 class SchemeApplication(Base):

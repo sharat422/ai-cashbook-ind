@@ -5,7 +5,11 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from decimal import Decimal
+
+from .. import adherence, stock
 from .. import gst_reports as gr
+from ..calc import today_iso
 from ..database import get_db
 from ..deps import require
 from ..rbac import REPORTS_VIEW
@@ -81,7 +85,15 @@ def report_summary(
         "expense_count": len(expenses),
         "income_by_category": _by_category(income_rows, income_total),
         "expense_by_category": _by_category([(e.category, e.amount) for e in expenses], expense_total),
+        # W4: stock expiring in the next 30 days (or already expired) — today's stock, whatever the range.
+        "expiry_risk": _expiry_risk(db, business),
     }
+
+
+def _expiry_risk(db: Session, business: Business) -> dict:
+    rows = stock.expiry_risk(db, business, today_iso(), 30)
+    return {"batches": len(rows), "expired": sum(1 for r in rows if r["expired"]),
+            "value": f"{sum((Decimal(r['value']) for r in rows), Decimal('0')):.2f}"}
 
 
 # ------------------------------------------------ GST-ready exports for the CA
@@ -202,3 +214,40 @@ def tally_csv(
     start, end = _period(from_, to)
     data = gr.tally_csv(gr.invoices(db, business, start, end))
     return _file(data, gr.CSV, f"Tally_sales_{start}_{end}.csv")
+
+
+# --- W3: beat adherence, productive calls and strike rate --------------------
+
+def _adherence(db: Session, business: Business, week: str | None) -> dict:
+    return adherence.report(db, business, validate_date(week) if week else today_iso())
+
+
+@router.get("/reports/beat-adherence")
+def beat_adherence(
+    week: str | None = Query(None, alias="weekOf"),  # any day in the week; default this week
+    business: Business = Depends(require(REPORTS_VIEW)),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Per salesman, this week vs last week: visited ÷ planned, ordered ÷ visited,
+    ordered ÷ planned — from the visits and the beats' shop lists."""
+    return _adherence(db, business, week)
+
+
+@router.get("/reports/beat-adherence.xlsx")
+def beat_adherence_xlsx(
+    week: str | None = Query(None, alias="weekOf"),
+    business: Business = Depends(require(REPORTS_VIEW)),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    r = _adherence(db, business, week)
+    return _file(adherence.render_xlsx(business, r), gr.XLSX, f"Beat_adherence_{r['thisWeek']['from']}.xlsx")
+
+
+@router.get("/reports/beat-adherence.pdf")
+def beat_adherence_pdf(
+    week: str | None = Query(None, alias="weekOf"),
+    business: Business = Depends(require(REPORTS_VIEW)),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    r = _adherence(db, business, week)
+    return _file(adherence.render_pdf(business, r), "application/pdf", f"Beat_adherence_{r['thisWeek']['from']}.pdf")
