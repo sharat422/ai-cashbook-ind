@@ -43,5 +43,5 @@ python -m pytest tests/test_customers_ledger.py   # a single file
   green regardless of when they run.
 - The suite sets `DEBUG=true`, no SMS key (so the dev sender is used, never a real
   SMS) and an isolated `DATABASE_URL` **before** importing the app (the engine is
-  built at import). It fixes the dev sender's code to `TEST_OTP`; there is no master OTP.
+  built at import). It fixes the dev sender's code to `TEST_OTP`; `MASTER_OTP` is unset.
 - Artifacts (`test_e2e.db`, `.pytest_cache/`) are git-ignored.

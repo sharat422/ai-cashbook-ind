@@ -41,7 +41,8 @@ Rebuild the app after changing its `.env` (react-native-config inlines at build 
    `DEBUG=true` and no key, the dev sender writes the code to the server log.
 2. `POST /api/v1/auth/otp/verify { verificationId, mobile, otp }` → `{ token, user }`.
    3 tries per code, 10 minutes, 3 codes per number per 5 minutes. Only
-   StartMessaging's `verified: true` logs in. There is no master OTP.
+   StartMessaging's `verified: true` logs in, or, with `DEBUG=true` only (staging,
+   local), `MASTER_OTP` for a code just asked for. Production ignores it.
 3. `POST /api/v1/businesses` (Bearer token) creates the business; afterwards all
    data endpoints resolve that business from the token.
 

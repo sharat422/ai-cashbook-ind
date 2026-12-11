@@ -1,7 +1,7 @@
 # Render Blueprint — TWO environments for the FastAPI backend:
 #
 #   • staging     smart-cashbook-api        → https://smart-cashbook-api.onrender.com
-#                 Testing playground. DEBUG=true; login codes by SMS (no master OTP).
+#                 Testing playground. DEBUG=true so testers can log in with OTP 123456.
 #                 Its own throwaway Postgres. This is what current TestFlight builds hit.
 #
 #   • production  smart-cashbook-api-prod   → https://ai-cashbook-ind.onrender.com
@@ -69,9 +69,12 @@ services:
           property: connectionString
       # Staging: debug tools on. Login codes come by real SMS (StartMessaging, ₹0.25
       # each) once STARTMESSAGING_API_KEY is set in the dashboard; without it the
-      # code is only in this service's log. There is no master OTP.
+      # code is only in this service's log. MASTER_OTP 123456 also logs in here
+      # (staging only: it works only with DEBUG=true).
       - key: DEBUG
         value: "true"
+      - key: MASTER_OTP
+        value: "123456"
       - key: STARTMESSAGING_API_KEY
         sync: false
       - key: CORS_ORIGINS
@@ -142,7 +145,7 @@ services:
       # Production posture: real auth. Login codes by SMS through StartMessaging:
       # set STARTMESSAGING_API_KEY in the dashboard (never in code) and keep the
       # wallet topped up. Without the key no code is sent ("Could not send the
-      # code — try again"). There is no master OTP.
+      # code — try again"). No master OTP: with DEBUG=false MASTER_OTP is ignored.
       - key: DEBUG
         value: "false"
       - key: STARTMESSAGING_API_KEY

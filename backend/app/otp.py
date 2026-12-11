@@ -8,9 +8,10 @@ The code itself is never kept or logged. Our side of each challenge — mobile,
 requestId, expiry, tries — is a row in `otp_challenges`, so a server restart or a
 second process loses nothing.
 
-There is no master OTP. With DEBUG on and no StartMessaging key (local dev,
-tests), a dev sender keeps only a hash of the code and writes the code to the
-server log — never to the app. Without DEBUG, no key means no codes: the request
+Staging's test code: with DEBUG on and MASTER_OTP set, that code also passes
+for a code just asked for (same tries, same expiry); with DEBUG off it's ignored.
+With DEBUG on and no StartMessaging key (local dev, tests), a dev sender keeps
+only a hash of the code and writes the code to the server log — never to the app. Without DEBUG, no key means no codes: the request
 fails with "Could not send the code — try again".
 """
 from __future__ import annotations
@@ -158,7 +159,9 @@ def verify(db: Session, challenge_id: str, mobile: str, code: str) -> None:
         raise dead
     row.attempts += 1
     db.commit()  # the try counts even if the check below fails
-    if row.provider == "dev":
+    if settings.debug and settings.master_otp and hmac.compare_digest(code.encode(), settings.master_otp.encode()):
+        result = "ok"  # staging's test code; never reaches StartMessaging
+    elif row.provider == "dev":
         result = "ok" if hmac.compare_digest(row.code_hash or "", _hash(row.id, code)) else "wrong"
     else:
         result = _check_with_provider(row, code)

@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # code. With DEBUG on and no key, a dev sender writes each code to the server log.
     startmessaging_api_key: str = ""
     startmessaging_template_id: str = ""  # only if your StartMessaging account asks for one
+    # Staging only: a fixed test code (e.g. 123456) that also logs in, for testers and
+    # Play's closed test. Ignored unless DEBUG is on, so production never accepts it.
+    master_otp: str = ""
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"

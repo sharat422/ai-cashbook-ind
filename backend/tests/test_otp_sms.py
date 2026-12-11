@@ -1,7 +1,7 @@
 """Prompt 1: login codes by real SMS through StartMessaging's OTP API. The server
 makes the code, StartMessaging sends and checks it, and only its `verified: true`
-logs anyone in. The challenge is a database row (a restart loses nothing); there
-is no master OTP; a provider problem is a clear "Could not send the code — try
+logs anyone in. The challenge is a database row (a restart loses nothing); the
+staging test code (MASTER_OTP) works only with DEBUG on; a provider problem is a clear "Could not send the code — try
 again", never a silent failure, a code in the log, or a code shown in the app."""
 
 import logging
@@ -62,7 +62,8 @@ def test_the_server_makes_a_random_6_digit_code():
     assert all(len(c) == 6 and c.isdigit() for c in codes) and len(codes) > 40
 
 
-def test_a_real_sms_code_logs_in_and_123456_does_not(client, sms):
+def test_a_real_sms_code_logs_in_and_123456_does_not(client, sms, monkeypatch):
+    monkeypatch.setattr(settings, "master_otp", "123456")  # left set by mistake: production ignores it
     r = _ask(client, "9876543210")
     assert r.status_code == 200, r.text
     vid = r.json()["verificationId"]
@@ -73,18 +74,29 @@ def test_a_real_sms_code_logs_in_and_123456_does_not(client, sms):
     uuid.UUID(body["idempotencyKey"])
     assert set(body) == {"phoneNumber", "variables", "idempotencyKey"}  # no templateId unless one is set
     # Only the request id is kept, in the database (a restart doesn't lose it); never the code.
-    assert not hasattr(auth_mod, "_OTP_STORE") and not hasattr(settings, "master_otp")
+    assert not hasattr(auth_mod, "_OTP_STORE")
     with SessionLocal() as db:
         row = db.get(OtpChallenge, vid)
         assert (row.mobile, row.provider, row.request_id, row.code_hash) == ("9876543210", "startmessaging", "otpreq-1", None)
 
-    r = _verify(client, vid, "9876543210", "123456")  # the old master OTP: just a wrong code now
+    r = _verify(client, vid, "9876543210", "123456")  # MASTER_OTP with DEBUG off: just a wrong code
     assert (r.status_code, r.json()["code"], r.json()["params"]) == (400, "otp_wrong", {"left": "2"})
     assert sms.calls[1][:2] == ("/otp/verify", {"requestId": "otpreq-1", "otpCode": "123456"})
     r = _verify(client, vid, "9876543210", TEST_OTP)
     assert r.status_code == 200 and r.json()["token"]
     assert _verify(client, vid, "9876543210", TEST_OTP).json()["code"] == "otp_expired"  # one use only
     assert len(sms.calls) == 3  # the used code isn't sent to StartMessaging again
+
+
+def test_staging_test_code_logs_in_with_debug_on(client, monkeypatch):
+    """Staging (DEBUG on, MASTER_OTP=123456): it logs in for a code just asked for, once, like any code."""
+    monkeypatch.setattr(settings, "master_otp", "123456")
+    vid = _ask(client, "9876543230").json()["verificationId"]
+    assert _verify(client, vid, "9876543231", "123456").json()["code"] == "otp_expired"  # another number's code
+    r = _verify(client, vid, "9876543230", "123456")
+    assert r.status_code == 200 and r.json()["token"]
+    assert _verify(client, vid, "9876543230", "123456").json()["code"] == "otp_expired"  # one use
+    assert _verify(client, "otp-none", "9876543230", "123456").json()["code"] == "otp_expired"  # no code asked for
 
 
 def test_three_wrong_tries_kill_the_code(client, sms):

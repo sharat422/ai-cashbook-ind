@@ -200,7 +200,8 @@ The server makes a random code, StartMessaging sends it and checks it, and only
 its `verified: true` logs anyone in. The server keeps each pending login (which
 number, StartMessaging's request id, when it expires, 3 tries) in the database,
 never the code, so a restart doesn't lose it. At most 3 codes per number every
-5 minutes. **There is no master OTP**, in any environment.
+5 minutes. **No master OTP in production:** `MASTER_OTP` (staging's test code,
+123456) works only with `DEBUG=true`, so the production service ignores it.
 
 1. Sign up at StartMessaging (email + phone), top up the wallet (₹500 is plenty
    to start), and create an API key.

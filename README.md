@@ -67,8 +67,9 @@ while `components/ui` and `store` stay shared. Path aliases (`@components`,
 ## Mock backend
 
 The app talks to the FastAPI backend (`src/api/auth.api.ts`). Login codes come by
-SMS (StartMessaging); there is no master OTP. Against a local backend with
-`DEBUG=true` and no SMS key, the code is written to the server's log.
+SMS (StartMessaging). On staging (and a local backend) with `DEBUG=true`,
+`MASTER_OTP` (123456) also logs in; with no SMS key the code is also written
+to the server's log. Production (`DEBUG=false`) ignores `MASTER_OTP`.
 
 ## Getting it running
 
