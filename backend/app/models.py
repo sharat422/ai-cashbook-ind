@@ -36,10 +36,31 @@ class User(Base):
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
     mobile: Mapped[str] = mapped_column(String(20), unique=True, index=True)
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+    # The India date of the last OTP login (prompt 2): a token works only on that day.
+    last_otp_verified_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
     businesses: Mapped[list["Business"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+
+
+class OtpChallenge(Base):
+    """A login code asked for (prompt 1): kept in the database, not in a server's
+    memory, so a restart or a second process doesn't lose it. The code itself
+    lives at the SMS provider (StartMessaging generates and checks it); only the
+    debug sender, with no provider, keeps a hash of its own code here."""
+
+    __tablename__ = "otp_challenges"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)  # the app's verificationId
+    mobile: Mapped[str] = mapped_column(String(20), index=True)
+    provider: Mapped[str] = mapped_column(String(20))  # startmessaging | dev
+    request_id: Mapped[str | None] = mapped_column(String(80), nullable=True)  # the provider's id
+    code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)  # dev sender only
+    expires_at: Mapped[str] = mapped_column(String(40))  # ISO UTC
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    used_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso, index=True)
 
 
 class BusinessMember(Base):

@@ -23,7 +23,12 @@ class Settings(BaseSettings):
     public_base_url: str = "http://10.0.2.2:8000"
 
     debug: bool = True
-    master_otp: str = "123456"
+
+    # Login codes by SMS (StartMessaging OTP API: we make the code, it sends it on
+    # its non-DLT route and checks it). Set in the server's environment, never in
+    # code. With DEBUG on and no key, a dev sender writes each code to the server log.
+    startmessaging_api_key: str = ""
+    startmessaging_template_id: str = ""  # only if your StartMessaging account asks for one
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"

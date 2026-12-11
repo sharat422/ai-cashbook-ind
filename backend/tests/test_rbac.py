@@ -1,6 +1,6 @@
 """Role-based access control: owner / accountant / staff enforcement."""
 
-from conftest import MASTER_OTP, today_iso, _login
+from conftest import TEST_OTP, today_iso, _login
 from helpers import add_customer, add_income
 
 

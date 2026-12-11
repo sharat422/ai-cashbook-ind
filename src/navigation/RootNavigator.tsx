@@ -1,5 +1,6 @@
-import {NavigationContainer} from '@react-navigation/native';
+import {NavigationContainer, NavigationIndependentTree} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
+import {AppState, StyleSheet, View} from 'react-native';
 
 import {APP_CONFIG} from '@config/constants';
 import {useSyncBusiness} from '@features/auth/hooks';
@@ -44,6 +45,14 @@ export function RootNavigator(): React.JSX.Element {
   );
   const [minTimeElapsed, setMinTimeElapsed] = useState(false);
 
+  // Prompt 2: back in the app on another India day (open across midnight) → OTP login.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'active') useAuthStore.getState().checkDay();
+    });
+    return () => sub.remove();
+  }, []);
+
   // Reconcile the business for a returning user (token but no cached business).
   useSyncBusiness();
   // Wipe the previous business's local data on logout / account switch.
@@ -63,8 +72,13 @@ export function RootNavigator(): React.JSX.Element {
     return <SplashScreen />;
   }
 
+  // Signed out but the business is still on the phone (a new day, or the server
+  // ended the session): the app stays where it was, under the OTP login, so an
+  // open form is still there after it. Log out and removed access clear the business.
+  const reauth = status === 'unauthenticated' && businessId !== null;
+
   // First-time, signed-out users see the welcome carousel once, before Login.
-  if (status === 'unauthenticated' && !seenOnboarding) {
+  if (status === 'unauthenticated' && !reauth && !seenOnboarding) {
     return <WelcomeScreen onDone={markOnboardingSeen} />;
   }
 
@@ -85,14 +99,25 @@ export function RootNavigator(): React.JSX.Element {
   }
 
   return (
-    <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
-      {status === 'unauthenticated' ? (
-        <AuthNavigator />
-      ) : status === 'pending-business' ? (
-        <OnboardingNavigator />
-      ) : (
-        <AppNavigator />
-      )}
-    </NavigationContainer>
+    <>
+      <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
+        {status === 'unauthenticated' && !reauth ? (
+          <AuthNavigator />
+        ) : status === 'pending-business' ? (
+          <OnboardingNavigator />
+        ) : (
+          <AppNavigator />
+        )}
+      </NavigationContainer>
+      {reauth ? (
+        <View testID="reauth" style={StyleSheet.absoluteFill}>
+          <NavigationIndependentTree>
+            <NavigationContainer>
+              <AuthNavigator />
+            </NavigationContainer>
+          </NavigationIndependentTree>
+        </View>
+      ) : null}
+    </>
   );
 }

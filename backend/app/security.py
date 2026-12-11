@@ -5,8 +5,10 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from .calc import today_iso
 from .config import settings
 from .database import get_db
+from .errors import AppError
 from .models import User
 
 _bearer = HTTPBearer(auto_error=True)
@@ -42,4 +44,8 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
         )
+    # Prompt 2: one OTP login a day (India date). The 30-day token is for API calls
+    # only; after midnight IST it stops working until the next OTP.
+    if user.last_otp_verified_date != today_iso():
+        raise AppError(401, "daily_login_required", "A new day: log in again with an OTP.")
     return user

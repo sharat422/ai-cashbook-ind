@@ -8,8 +8,10 @@ import {RootNavigator} from './RootNavigator';
 /** Ask AI (and every account screen) must be unreachable without a login. */
 
 let mockStatus = 'unauthenticated';
+let mockBusiness: {id: string} | null = {id: 'b1'};
 jest.mock('@react-navigation/native', () => ({
   NavigationContainer: ({children}: {children: React.ReactNode}) => children,
+  NavigationIndependentTree: ({children}: {children: React.ReactNode}) => children,
   createNavigationContainerRef: () => ({isReady: () => false, navigate: () => undefined}),
 }));
 jest.mock('@config/constants', () => ({APP_CONFIG: {splashDurationMs: 0}}));
@@ -18,7 +20,7 @@ jest.mock('@store/sessionReset', () => ({useSessionDataReset: () => undefined}))
 jest.mock('@store/auth.store', () => ({
   useIsHydrated: () => true,
   useAuthStatus: () => mockStatus,
-  useAuthStore: (select: (s: unknown) => unknown) => select({business: {id: 'b1'}}),
+  useAuthStore: (select: (s: unknown) => unknown) => select({business: mockBusiness}),
 }));
 jest.mock('@features/onboarding/store/onboarding.store', () => ({
   useOnboardingStore: (select: (s: unknown) => unknown) =>
@@ -35,8 +37,9 @@ jest.mock('./AppNavigator', () => ({AppNavigator: () => 'AppNavigator'}));
 jest.mock('./AuthNavigator', () => ({AuthNavigator: () => 'AuthNavigator'}));
 jest.mock('./OnboardingNavigator', () => ({OnboardingNavigator: () => 'OnboardingNavigator'}));
 
-const rendered = (status: string) => {
+const rendered = (status: string, business: {id: string} | null = {id: 'b1'}) => {
   mockStatus = status;
+  mockBusiness = business;
   jest.useFakeTimers();
   let tree!: ReturnType<typeof create>;
   act(() => {
@@ -50,11 +53,21 @@ const rendered = (status: string) => {
 };
 
 it.each([
-  ['unauthenticated', 'AuthNavigator'],
   ['pending-business', 'OnboardingNavigator'],
   ['authenticated', 'AppNavigator'],
 ])('%s -> %s', (status, stack) => {
   expect(rendered(status)).toBe(stack);
+});
+
+it('signed out with no business (logout, first login) -> the login stack alone', () => {
+  expect(rendered('unauthenticated', null)).toBe('AuthNavigator');
+});
+
+it('a new day (signed out, business kept): the open app stays, the OTP login on top', () => {
+  const tree = rendered('unauthenticated') as unknown as [string, {props: {testID: string}; children: string[]}];
+  expect(tree[0]).toBe('AppNavigator');
+  expect(tree[1].props.testID).toBe('reauth');
+  expect(tree[1].children).toEqual(['AuthNavigator']);
 });
 
 it('registers Ask AI only in the logged-in stack', () => {

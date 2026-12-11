@@ -1,13 +1,17 @@
-import React, {useCallback, useMemo} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {Pressable, RefreshControl, ScrollView, View} from 'react-native';
 
 import {Button, EmptyState, ErrorState, Screen, Text} from '@components/ui';
 import type {EntryDetail} from '@features/transactions/domain/entities';
 import {isSummaryEmpty} from '@features/dashboard/domain/entities';
 import {
+  DashboardSection,
+  ReportsSheet,
   StaffHome,
   SummarySkeleton,
   SummaryWidgets,
+  useReportTypes,
+  type ActionTile,
 } from '@features/dashboard/presentation/components';
 import {usePermissions} from '@features/auth/hooks';
 import {useDashboardSummary} from '@features/dashboard/presentation/hooks/useDashboardSummary';
@@ -95,6 +99,46 @@ export function DashboardScreen({
       .slice(0, RECENT_LIMIT);
   }, [incomes, expenses, t]);
 
+  const [reportsOpen, setReportsOpen] = useState(false);
+  const openReports = () => setReportsOpen(true);
+  const reportTiles = useReportTypes();
+
+  // Every dashboard feature as an icon tile, in sections (the layout in the owner's
+  // reference picture). Making entries needs ENTRY_CREATE: the accountant gets no Create.
+  const createTiles: ActionTile[] = canAdd ? [
+    {key: 'income', icon: '💰', label: t('txn.typeIncome'), plus: true,
+      onPress: () => navigation.navigate('QuickAdd', {type: 'income'})},
+    {key: 'expense', icon: '🧾', label: t('txn.typeExpense'), plus: true,
+      onPress: () => navigation.navigate('QuickAdd', {type: 'expense'})},
+    {key: 'ai-entry', icon: '🎤', label: t('dashboard.tile.aiEntry'), plus: true,
+      onPress: () => navigation.navigate('AITransaction')},
+    {key: 'scan', icon: '📷', label: t('dashboard.tile.scan'), plus: true,
+      onPress: () => navigation.navigate('ReceiptCapture')},
+    {key: 'customer', icon: '👤', label: t('dashboard.tile.customer'), plus: true,
+      onPress: () => navigation.navigate('CustomerForm')},
+    ...(can(PERMISSIONS.SETTINGS_MANAGE) ? [{key: 'item', icon: '📦', label: t('dashboard.tile.item'), plus: true,
+      onPress: () => navigation.navigate('ItemForm')}] : []),
+    {key: 'cash', icon: '🧮', label: t('cash.title'), onPress: () => navigation.navigate('CashCounter')},
+  ] : [];
+  const viewTiles: ActionTile[] = [
+    {key: 'customers', icon: '👥', label: t('customers.title'), onPress: () => navigation.navigate('Customers')},
+    {key: 'khata', icon: '📒', label: t('dashboard.tile.khata'), onPress: () => navigation.navigate('KhataDashboard')},
+    {key: 'entries', icon: '📜', label: t('dashboard.tile.entries'),
+      onPress: () => navigation.navigate('TransactionHistory')},
+    ...(can(PERMISSIONS.SETTINGS_MANAGE) ? [{key: 'statements', icon: '📨', label: t('dashboard.tile.statements'),
+      onPress: () => navigation.navigate('BulkStatements')}] : []),
+    {key: 'recurring', icon: '🔁', label: t('recurring.title'), onPress: () => navigation.navigate('Recurring')},
+    {key: 'business', icon: '📈', label: t('dashboard.tile.business'), onPress: () => navigation.navigate('Business')},
+    {key: 'ask-ai', icon: '🤖', label: t('dashboard.tile.askAi'), onPress: () => navigation.navigate('Assistant')},
+    ...(canAdd ? [{key: 'categorize', icon: '✨', label: t('categorize.cta'),
+      onPress: () => navigation.navigate('Categorize')}] : []),
+  ];
+  // Two rows of four: the first seven reports, then "View all" (every report type, in a popup).
+  const reportsSection: ActionTile[] = [
+    ...reportTiles.slice(0, 7),
+    {key: 'all-reports', icon: '🗂️', label: t('dashboard.viewAll'), onPress: openReports},
+  ];
+
   const onRefresh = useCallback(() => {
     refetch();
   }, [refetch]);
@@ -160,18 +204,8 @@ export function DashboardScreen({
             </Pressable>
           </View>
         </View>
-        <SyncStatusBar />
-        {/* AC4: an accountant exported something: the owner is told (the export already happened). */}
-        <ExportAlertBanner onOpen={() => navigation.navigate('AccountantActivity', {})} />
-        {can(PERMISSIONS.ENTRY_EDIT) ? <MonthEndCard onPress={() => navigation.navigate('StockCount')} /> : null}
-        {/* Who promised to pay today (or is overdue), on the beats this person sees. */}
-        <PromisesDueCard />
-
-        {/* Non-blocking warning if the device looks rooted/jailbroken */}
-        <DeviceIntegrityBanner />
-
-        {/* Summary widgets — skeleton / error / empty / data */}
-        <View className="mt-6">
+        {/* The five figures: a row of cards at the top, scrolling left and right — skeleton / error / empty / data */}
+        <View className="mt-5">
           {showSkeleton ? (
             <SummarySkeleton />
           ) : showError ? (
@@ -200,107 +234,26 @@ export function DashboardScreen({
           ) : null}
         </View>
 
-        {/* Quick actions */}
-        <View className="mt-6 flex-row" style={{gap: 12}}>
-          <Button
-            title={t('dashboard.business')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Business')}
-          />
-          <Button
-            title={t('dashboard.askAi')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Assistant')}
-          />
-        </View>
-        {canAdd ? (
-          <>
-        <Button
-          title={t('dashboard.aiEntry')}
-          className="mt-3"
-          onPress={() => navigation.navigate('AITransaction')}
-        />
-        <Button
-          title={t('dashboard.addTransaction')}
-          className="mt-3"
-          onPress={() => navigation.navigate('QuickAdd')}
-        />
-        <View className="mt-3 flex-row" style={{gap: 12}}>
-          <Button
-            title={t('dashboard.scanReceipt')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('ReceiptCapture')}
-          />
-          <Button
-            title={t('dashboard.categorize')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Categorize')}
-          />
-        </View>
-          </>
-        ) : (
-          <Text testID="read-only-banner" className="mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+        <SyncStatusBar />
+        {/* AC4: an accountant exported something: the owner is told (the export already happened). */}
+        <ExportAlertBanner onOpen={() => navigation.navigate('AccountantActivity', {})} />
+        {can(PERMISSIONS.ENTRY_EDIT) ? <MonthEndCard onPress={() => navigation.navigate('StockCount')} /> : null}
+        {/* Who promised to pay today (or is overdue), on the beats this person sees. */}
+        <PromisesDueCard />
+
+        {/* Non-blocking warning if the device looks rooted/jailbroken */}
+        <DeviceIntegrityBanner />
+
+        {/* Every feature, as icon tiles in sections */}
+        <DashboardSection testID="section-create" title={t('dashboard.section.create')} tiles={createTiles} />
+        {canAdd ? null : (
+          <Text testID="read-only-banner" className="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
             {t('access.readOnlyBanner')}
           </Text>
         )}
-        <View className="mt-3 flex-row" style={{gap: 12}}>
-          <Button
-            title={t('dashboard.dailySummary')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('DailySummary')}
-          />
-          <Button
-            title={t('dashboard.customers')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Customers')}
-          />
-        </View>
-        <View className="mt-3 flex-row" style={{gap: 12}}>
-          <Button
-            title={t('dashboard.khata')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('KhataDashboard')}
-          />
-          <Button
-            title={t('dashboard.reports')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Reports')}
-          />
-        </View>
-        <View className="mt-3 flex-row" style={{gap: 12}}>
-          <Button
-            title={t('dashboard.recurring')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Recurring')}
-          />
-          {canAdd ? (
-          <Button
-              title={t('dashboard.cashCounter')}
-              variant="secondary"
-              className="flex-1"
-              fullWidth={false}
-              onPress={() => navigation.navigate('CashCounter')}
-            />
-          ) : null}
-        </View>
+        <DashboardSection testID="section-view" title={t('dashboard.section.viewShare')} tiles={viewTiles} />
+        <DashboardSection testID="section-reports" title={t('reports.title')} tiles={reportsSection}
+          action={{label: t('dashboard.viewAll'), onPress: openReports}} />
 
         {/* Recent activity */}
         <View className="mt-8 mb-2 flex-row items-center justify-between">
@@ -332,6 +285,8 @@ export function DashboardScreen({
           />
         </View>
       </ScrollView>
+
+      <ReportsSheet visible={reportsOpen} onClose={() => setReportsOpen(false)} />
     </Screen>
   );
 }

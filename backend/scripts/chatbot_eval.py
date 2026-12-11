@@ -11,8 +11,8 @@ Local mode (default): starts the API in-process on a throwaway database, with
 OPENAI_API_KEY from backend/.env and the per-hour limit raised for the run.
     python -m scripts.chatbot_eval --database-url postgresql+psycopg2://...   # recommended
     python -m scripts.chatbot_eval                                            # SQLite in a temp dir
-Remote mode: --base-url https://smart-cashbook-api.onrender.com (needs a DEBUG
-server with the master OTP; token cost isn't readable remotely).
+Remote mode (--base-url) no longer logs in: there is no master OTP, and each
+merchant is a fresh random mobile that can't receive the SMS. Use local mode.
 
 Seeds two TEST merchants with fresh random mobiles each run. Writes
 eval-report.md and eval-report.json to --out (default: current folder).
@@ -40,7 +40,7 @@ import httpx
 
 from scripts import chatbot_eval_cases as cases
 
-MASTER_OTP = os.environ.get("EVAL_MASTER_OTP", "123456")
+EVAL_OTP = "424242"  # local mode: the dev sender's code, fixed for the run (no master OTP exists)
 # gpt-4o-mini list prices (USD per 1M tokens). VERIFY on OpenAI's pricing page.
 DEFAULT_PRICE_IN, DEFAULT_PRICE_OUT = 0.15, 0.60
 
@@ -57,7 +57,7 @@ class Api:
         r = self.http.post("/auth/otp/request", json={"mobile": mobile})
         r.raise_for_status()
         r = self.http.post("/auth/otp/verify", json={
-            "verificationId": r.json()["verificationId"], "mobile": mobile, "otp": MASTER_OTP})
+            "verificationId": r.json()["verificationId"], "mobile": mobile, "otp": EVAL_OTP})
         r.raise_for_status()
         return {"Authorization": f"Bearer {r.json()['token']}"}
 
@@ -283,7 +283,7 @@ def summarize(results: dict) -> str:
 # ---------------------------------------------------------------------------
 def start_local_server(database_url: str | None) -> str:
     os.environ.setdefault("DEBUG", "true")
-    os.environ.setdefault("MASTER_OTP", MASTER_OTP)
+    os.environ["STARTMESSAGING_API_KEY"] = ""  # the dev sender: no real SMS
     os.environ["CHATBOT_QUESTIONS_PER_HOUR"] = "100000"  # the pack asks >30/hour by design
     os.environ["RATE_LIMIT_ENABLED"] = "false"
     os.environ["DATABASE_URL"] = database_url or f"sqlite:///{tempfile.mkdtemp()}/chatbot-eval.db"
@@ -292,7 +292,9 @@ def start_local_server(database_url: str | None) -> str:
     from app.config import settings
     if not settings.openai_api_key:
         raise SystemExit("OPENAI_API_KEY is not set (backend/.env). The pack needs the real model.")
+    from app import otp
     from app.main import app
+    otp._new_code = lambda: EVAL_OTP
 
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

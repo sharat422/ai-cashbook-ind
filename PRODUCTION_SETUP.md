@@ -23,7 +23,7 @@ data never mix. Each has its own web service, its own PostgreSQL, and its own
 | URL | `https://smart-cashbook-api.onrender.com` | `https://ai-cashbook-ind.onrender.com` |
 | Database | `smart-cashbook-db-staging` | `smart-cashbook-db-prod` |
 | Region | Oregon (US) | Singapore (near India) |
-| `DEBUG` | `true` (login with OTP `123456`) | `false` (real auth — see §7) |
+| `DEBUG` | `true` (debug tools; login by SMS once `STARTMESSAGING_API_KEY` is set) | `false` (login by SMS — see §7) |
 | Use it for | USA testing now, iterating | India final test + launch |
 
 **Apply both:** Render → **New +** → **Blueprint** → this repo → **Apply**. One
@@ -71,7 +71,8 @@ in the dashboard, never in git). For **local** dev, put them in `backend/.env`.
 | `JWT_SECRET` | ✅ Yes | ✅ generated | §3 |
 | `JWT_EXPIRE_MINUTES` | ✅ (has default) | ✅ `43200` (30d) | — |
 | `DEBUG` | ✅ | ✅ `true` | §7 (⚠️ security) |
-| `MASTER_OTP` | ✅ (while DEBUG) | ✅ `123456` | §7 |
+| `STARTMESSAGING_API_KEY` | ✅ Yes (production) | ⬜ secret, set in the dashboard | §7 |
+| `STARTMESSAGING_TEMPLATE_ID` | Only if StartMessaging gives you one | ⬜ blank | §7 |
 | `CORS_ORIGINS` | ✅ (has default) | ✅ `*` | — |
 | `OPENAI_API_KEY` | Optional | ⬜ blank | §4 |
 | `OPENAI_MODEL` | Optional | ✅ `gpt-4o-mini` | — |
@@ -189,20 +190,36 @@ The app only calls the endpoint when its **own** flag is on:
 
 ---
 
-## 7. ⚠️ `DEBUG` / `MASTER_OTP` — the login caveat
+## 7. Login codes by SMS (StartMessaging)
 
-`DEBUG=true` makes the backend accept the master OTP `123456` for **any**
-number (no SMS provider needed). This is how you log in during testing.
+Login is by a 6-digit code sent by SMS through **StartMessaging**
+(https://startmessaging.com): ₹0.25 per code, sent on StartMessaging's own
+DLT-registered route, so no DLT registration or company paperwork of our own.
+It's StartMessaging's **OTP API** (`X-API-Key`; `POST /otp/send`, `POST /otp/verify`).
+The server makes a random code, StartMessaging sends it and checks it, and only
+its `verified: true` logs anyone in. The server keeps each pending login (which
+number, StartMessaging's request id, when it expires, 3 tries) in the database,
+never the code, so a restart doesn't lose it. At most 3 codes per number every
+5 minutes. **There is no master OTP**, in any environment.
 
-**For live users this is a serious risk** — anyone can log in as any number
-using `123456`. Because a real SMS OTP flow is intentionally out of scope here,
-keep this configuration **only for a controlled group of test users**. Before a
-public launch you must wire a real SMS provider (e.g. MSG91/Twilio), stop
-accepting the master OTP, and set `DEBUG=false`.
+1. Sign up at StartMessaging (email + phone), top up the wallet (₹500 is plenty
+   to start), and create an API key.
+2. Set it as `STARTMESSAGING_API_KEY` in the Render dashboard of each service
+   (never in code or in `render.yaml`). Without it, production sends no code and
+   the app says "Could not send the code — try again"; staging (`DEBUG=true`)
+   writes the code to the service log instead.
+3. If your StartMessaging account gives you an OTP template id, set it as
+   `STARTMESSAGING_TEMPLATE_ID` too (leave it unset otherwise).
+4. Keep the wallet topped up: an empty wallet is the same "Could not send the
+   code" for everyone, and the server log has StartMessaging's reply.
 
-Also flip the app's temporary login bypass off: set
-[`bypassAuth`](src/config/constants.ts) to `false` so users actually
-authenticate.
+One OTP login per India day: the phone keeps the session in the Keychain/Keystore
+for the rest of that day (reopening asks for the PIN/fingerprint, if set), and
+the server refuses a token after midnight IST (401 `daily_login_required`) until
+the next OTP — the 30-day token is for API calls only. An OTP is also asked after
+Log out or when access is removed. Cost: about one code per person per working
+day (≈ ₹6.50 a person a month at 26 days). Fallback provider if
+StartMessaging doesn't work out: MessageCentral VerifyNow (₹0.30, also no DLT).
 
 ---
 
@@ -217,7 +234,7 @@ authenticate.
 7. ☐ Automated suites green: `npm test` and `cd backend && python -m pytest`.
 
 ## 9. Known limitations before "real" production
-- **Login uses a master OTP** (see §7) — wire real SMS before public launch.
+- **Login codes depend on the StartMessaging wallet** (see §7) — keep it topped up.
 - **Uploaded receipt images** live on the instance disk (ephemeral) — move to
   S3/Cloudinary for durability.
 - **Free Render** web + DB sleep/expire — move to paid plans for always-on.

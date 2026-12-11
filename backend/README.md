@@ -36,10 +36,12 @@ In the app's root `.env`, set `API_BASE_URL`:
 Rebuild the app after changing its `.env` (react-native-config inlines at build time).
 
 ## Auth & dev login
-1. `POST /api/v1/auth/otp/request { mobile }` → `{ verificationId, mobile }`. In
-   `DEBUG=true` the real OTP is printed to the server log.
+1. `POST /api/v1/auth/otp/request { mobile }` → `{ verificationId, mobile }`. The
+   code goes by SMS through StartMessaging (`STARTMESSAGING_API_KEY`). With
+   `DEBUG=true` and no key, the dev sender writes the code to the server log.
 2. `POST /api/v1/auth/otp/verify { verificationId, mobile, otp }` → `{ token, user }`.
-   In debug, the master OTP **`123456`** is always accepted — matches the app's hint.
+   3 tries per code, 10 minutes, 3 codes per number per 5 minutes. Only
+   StartMessaging's `verified: true` logs in. There is no master OTP.
 3. `POST /api/v1/businesses` (Bearer token) creates the business; afterwards all
    data endpoints resolve that business from the token.
 

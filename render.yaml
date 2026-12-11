@@ -1,7 +1,7 @@
 # Render Blueprint — TWO environments for the FastAPI backend:
 #
 #   • staging     smart-cashbook-api        → https://smart-cashbook-api.onrender.com
-#                 Testing playground. DEBUG=true so testers log in with OTP 123456.
+#                 Testing playground. DEBUG=true; login codes by SMS (no master OTP).
 #                 Its own throwaway Postgres. This is what current TestFlight builds hit.
 #
 #   • production  smart-cashbook-api-prod   → https://ai-cashbook-ind.onrender.com
@@ -67,11 +67,13 @@ services:
         fromDatabase:
           name: smart-cashbook-db-staging
           property: connectionString
-      # Staging: master OTP ON so testers can log in with 123456 (no SMS needed).
+      # Staging: debug tools on. Login codes come by real SMS (StartMessaging, ₹0.25
+      # each) once STARTMESSAGING_API_KEY is set in the dashboard; without it the
+      # code is only in this service's log. There is no master OTP.
       - key: DEBUG
         value: "true"
-      - key: MASTER_OTP
-        value: "123456"
+      - key: STARTMESSAGING_API_KEY
+        sync: false
       - key: CORS_ORIGINS
         value: "*"
       # Breach detection: Sentry DSN (real-time error/alert email) + an owner
@@ -137,12 +139,14 @@ services:
         fromDatabase:
           name: smart-cashbook-db-prod
           property: connectionString
-      # Production posture: real auth. ⚠️ With DEBUG=false the master OTP is
-      # DISABLED, so login requires a real SMS-OTP provider to be wired first.
-      # For a controlled India test BEFORE SMS is wired, temporarily set
-      # DEBUG=true + MASTER_OTP in the Render dashboard for THIS service only.
+      # Production posture: real auth. Login codes by SMS through StartMessaging:
+      # set STARTMESSAGING_API_KEY in the dashboard (never in code) and keep the
+      # wallet topped up. Without the key no code is sent ("Could not send the
+      # code — try again"). There is no master OTP.
       - key: DEBUG
         value: "false"
+      - key: STARTMESSAGING_API_KEY
+        sync: false
       - key: CORS_ORIGINS
         value: "*"
       # Breach detection: Sentry DSN (real-time error/alert email) + an owner

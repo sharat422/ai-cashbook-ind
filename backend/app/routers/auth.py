@@ -1,17 +1,15 @@
 import logging
-import secrets
-import time
-import threading
-import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import gst
+from .. import gst, otp
+from ..calc import today_iso
 from ..config import settings
 from ..database import get_db
+from ..errors import AppError
 from ..monitoring import record_failed_login
 from ..deps import get_current_membership, require
 from ..models import Business, BusinessMember, User, now_iso
@@ -22,15 +20,6 @@ from ..validation import validate_mobile, validate_upi_id
 
 log = logging.getLogger("cashbook.auth")
 router = APIRouter(tags=["auth"])
-
-# In-memory OTP store (dev). Swap for Redis + a real SMS provider in production.
-_OTP_STORE: dict[str, dict] = {}
-_OTP_LOCK = threading.Lock()
-OTP_TTL_SECONDS = 300
-OTP_MAX_ATTEMPTS = 5
-# This development implementation is process-local. Production requests fail
-# closed until a shared challenge store and SMS provider are installed.
-
 
 
 class RequestOtpInput(BaseModel):
@@ -54,52 +43,34 @@ class CreateBusinessInput(BaseModel):
 
 
 @router.post("/auth/otp/request")
-def request_otp(body: RequestOtpInput) -> dict:
+def request_otp(body: RequestOtpInput, db: Session = Depends(get_db)) -> dict:
+    """Send a login code by SMS (StartMessaging). The challenge is kept in the
+    database: a restart doesn't lose it. No code is ever returned to the app."""
     mobile = validate_mobile(body.mobile)  # reject malformed numbers up front
-    if not settings.debug:
-        raise HTTPException(503, "SMS authentication is not configured. Contact support.")
-    verification_id = f"otp-{uuid.uuid4().hex}"
-    otp = f"{secrets.randbelow(1_000_000):06d}"
-    now = time.monotonic()
-    with _OTP_LOCK:
-        expired = [key for key, record in _OTP_STORE.items() if record["expires"] <= now]
-        for key in expired:
-            del _OTP_STORE[key]
-        if sum(r["mobile"] == mobile for r in _OTP_STORE.values()) >= 5:
-            raise HTTPException(429, "Too many OTP requests. Try again in five minutes.")
-        if len(_OTP_STORE) >= 10000:
-            raise HTTPException(429, "Please try again later.")
-        _OTP_STORE[verification_id] = {"mobile": mobile, "otp": otp,
-                                       "expires": now + OTP_TTL_SECONDS, "attempts": 0}
-    return {"verificationId": verification_id, "mobile": mobile}
+    challenge = otp.request(db, mobile)
+    return {"verificationId": challenge.id, "mobile": mobile}
 
 
 @router.post("/auth/otp/verify")
 def verify_otp(body: VerifyOtpInput, db: Session = Depends(get_db)) -> dict:
     mobile = validate_mobile(body.mobile)  # normalize + validate before lookup
-    if not settings.debug:
-        raise HTTPException(503, "SMS authentication is not configured. Contact support.")
-    with _OTP_LOCK:
-        record = _OTP_STORE.get(body.verificationId)
-        if (record is None or record["mobile"] != mobile
-                or record["expires"] <= time.monotonic()
-                or record["attempts"] >= OTP_MAX_ATTEMPTS):
+    try:
+        otp.verify(db, body.verificationId, mobile, body.otp)
+    except AppError as err:
+        if err.status_code == 400:
             record_failed_login(mobile)
-            raise HTTPException(400, "Invalid or expired OTP. Request a new code.")
-        record["attempts"] += 1
-        master_ok = settings.debug and secrets.compare_digest(body.otp, settings.master_otp)
-        if not master_ok and not secrets.compare_digest(record["otp"], body.otp):
-            record_failed_login(mobile)
-            raise HTTPException(400, "Invalid OTP. Please try again.")
-        del _OTP_STORE[body.verificationId]
+        raise
 
     user = db.scalars(select(User).where(User.mobile == mobile)).first()
     if user is None:
         user = User(mobile=mobile)
         db.add(user)
-        db.commit()
-        db.refresh(user)
+    user.last_otp_verified_date = today_iso()  # only here, after the code checked out
+    db.commit()
+    db.refresh(user)
 
+    # 30 days (JWT_EXPIRE_MINUTES); the app keeps it in the Keychain/Keystore, so a
+    # cold start doesn't need a new code — the PIN/biometric lock is the daily login.
     token = create_access_token(user.id)
     return {"token": token, "user": {"id": user.id, "mobile": user.mobile}}
 

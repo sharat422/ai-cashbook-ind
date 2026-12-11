@@ -66,10 +66,9 @@ while `components/ui` and `store` stay shared. Path aliases (`@components`,
 
 ## Mock backend
 
-`src/api/auth.api.ts` simulates the backend so the flow runs end-to-end with no
-server. **Use OTP `123456`** to pass verification. Each function has a comment
-showing the equivalent real `apiRequest(...)` call — swap them in to integrate a
-live API; the rest of the app is unchanged.
+The app talks to the FastAPI backend (`src/api/auth.api.ts`). Login codes come by
+SMS (StartMessaging); there is no master OTP. Against a local backend with
+`DEBUG=true` and no SMS key, the code is written to the server's log.
 
 ## Getting it running
 

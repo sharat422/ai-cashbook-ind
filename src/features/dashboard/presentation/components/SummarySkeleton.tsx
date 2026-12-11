@@ -2,31 +2,27 @@ import React from 'react';
 import {View} from 'react-native';
 
 import {Skeleton, SkeletonGroup} from '@components/ui';
+import {SUMMARY_CARD_WIDTH} from './SummaryCard';
 
 /** Card-shaped placeholder matching SummaryCard's footprint. */
 function CardSkeleton(): React.JSX.Element {
   return (
-    <View className="flex-1 rounded-2xl border border-border bg-white p-4">
-      <Skeleton className="h-9 w-9 rounded-full" />
-      <Skeleton className="mt-3 h-3 w-16" />
-      <Skeleton className="mt-2 h-6 w-24" />
+    <View className="rounded-2xl border border-border bg-white px-4 py-3.5" style={{width: SUMMARY_CARD_WIDTH}}>
+      <Skeleton className="h-3 w-20" />
+      <Skeleton className="mt-2.5 h-5 w-28" />
     </View>
   );
 }
 
 /**
- * Loading placeholder for the whole widget area — a hero block plus two rows of
- * two cards, mirroring the real layout so there's no jump when data arrives.
+ * Loading placeholder for the figures row: the same row of cards, running off
+ * the right edge, so there's no jump when the data arrives.
  */
 export function SummarySkeleton(): React.JSX.Element {
   return (
     <SkeletonGroup>
-      <Skeleton className="h-28 rounded-3xl" />
-      <View className="mt-3 flex-row" style={{gap: 12}}>
+      <View className="-mx-5 flex-row overflow-hidden px-5" style={{gap: 10}}>
         <CardSkeleton />
-        <CardSkeleton />
-      </View>
-      <View className="mt-3 flex-row" style={{gap: 12}}>
         <CardSkeleton />
         <CardSkeleton />
       </View>

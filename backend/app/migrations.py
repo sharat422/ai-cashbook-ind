@@ -187,6 +187,7 @@ def _add_bank_soft_delete_columns(engine, inspector, tables: set[str]) -> None:
               "business_members": {"display_name": "VARCHAR(60)", "last_opened_at": "VARCHAR(40)"},
               "access_logs": {"seen_at": "VARCHAR(40)", "detail": "VARCHAR(500)"},
               "items": {"perishable": "BOOLEAN DEFAULT FALSE", "cover_days": "INTEGER", "code": "VARCHAR(40)"},
+              "users": {"last_otp_verified_date": "VARCHAR(10)"},
               "stock_moves": {"batches": "TEXT", "purchase_order_id": "VARCHAR(40)", "supplier": "VARCHAR(200)", "unit_price": "NUMERIC(12,2)",
                               "bill_ref": "VARCHAR(40)", "supplier_gstin": "TEXT", "supplier_id": "VARCHAR(40)",
                               "reverses_id": "VARCHAR(40)", "reversed_at": "VARCHAR(40)",

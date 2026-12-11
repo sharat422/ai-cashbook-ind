@@ -215,6 +215,12 @@ export async function apiRequest<T>(
       if (response.status === 403 && response.headers?.get?.('x-bolcash-access') === 'revoked') {
         useAuthStore.getState().accessRevoked();
       }
+      // The server no longer accepts this session (a new day in India, 30 days passed,
+      // or it was revoked): log in again, once. Only for a request that carried the
+      // token, and only if it's still current; never retried (shouldRetryRequest).
+      if (response.status === 401 && token && useAuthStore.getState().token === token) {
+        useAuthStore.getState().sessionExpired(data?.code === 'daily_login_required' ? 'newDay' : 'sessionExpired');
+      }
       // FastAPI returns {"detail": ...} on errors (a string for ours, an array
       // for default validation 422) — normalize either into one human sentence.
       const detail = humanizeApiError(data, text);

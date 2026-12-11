@@ -20,7 +20,8 @@ import pytest
 
 # --- Point the app at an isolated test DB BEFORE importing it. --------------
 # The engine is created at import time from these env vars, so they must be set
-# first. DEBUG + MASTER_OTP let us log in with a fixed OTP and no SMS provider.
+# first. DEBUG with no SMS key uses the dev sender (a random code, hashed); the
+# tests fix that code to TEST_OTP below. There is no master OTP.
 #
 # By default the suite uses a throwaway on-disk SQLite file. To exercise the
 # real dialect (and concurrency semantics) set CASHBOOK_TEST_DATABASE_URL to a
@@ -51,7 +52,7 @@ def _resolve_test_db_url() -> str:
 
 os.environ["DATABASE_URL"] = _resolve_test_db_url()
 os.environ["DEBUG"] = "true"
-os.environ["MASTER_OTP"] = "123456"
+os.environ["STARTMESSAGING_API_KEY"] = ""  # never a real SMS from the tests
 os.environ.setdefault("PUBLIC_BASE_URL", "http://testserver")
 # Ensure the platform auto-URL logic doesn't override PUBLIC_BASE_URL here.
 os.environ.pop("RENDER_EXTERNAL_URL", None)
@@ -59,8 +60,11 @@ os.environ.pop("RENDER_EXTERNAL_URL", None)
 from fastapi.testclient import TestClient  # noqa: E402
 from app.database import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app import otp as _otp  # noqa: E402
 
-MASTER_OTP = "123456"
+TEST_OTP = "424242"  # the code every test login gets (only here: the server makes a random one)
+REAL_NEW_CODE = _otp._new_code
+_otp._new_code = lambda: TEST_OTP
 
 
 def today_iso() -> str:
@@ -102,7 +106,7 @@ def _login(client, mobile: str) -> dict:
     verification_id = r.json()["verificationId"]
     r = client.post(
         "/api/v1/auth/otp/verify",
-        json={"verificationId": verification_id, "mobile": mobile, "otp": MASTER_OTP},
+        json={"verificationId": verification_id, "mobile": mobile, "otp": TEST_OTP},
     )
     assert r.status_code == 200, r.text
     token = r.json()["token"]
