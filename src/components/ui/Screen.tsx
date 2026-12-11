@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {createContext, useContext} from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -20,6 +20,9 @@ export interface ScreenProps {
   back?: boolean;
 }
 
+/** True on a screen with the main tab bar under it: the bar takes the bottom safe area. */
+export const TabBarContext = createContext(false);
+
 /**
  * Page wrapper: applies safe-area insets, the app background, the "<" back
  * button, keyboard avoidance and optional scrolling so screens stay focused on content.
@@ -31,12 +34,13 @@ export function Screen({
   edges = ['top', 'bottom'],
   back = true,
 }: ScreenProps): React.JSX.Element {
+  const underTabBar = useContext(TabBarContext);
   const content = (
     <View className={`flex-1 px-5 ${className ?? ''}`}>{children}</View>
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={edges}>
+    <SafeAreaView className="flex-1 bg-background" edges={underTabBar ? edges.filter(e => e !== 'bottom') : edges}>
       {back ? <BackButton /> : null}
       <KeyboardAvoidingView
         className="flex-1"

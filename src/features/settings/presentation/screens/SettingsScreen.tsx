@@ -372,8 +372,9 @@ export function SettingsScreen({
           title={t('settings.group.team')}
           rows={[
             can(PERMISSIONS.TEAM_MANAGE) && {title: t('settings.team'), onPress: () => navigation.navigate('Team')},
-            // Every role: staff see only their own beat; only the owner creates or changes one.
-            {title: t('beats.listTitle'), onPress: () => navigation.navigate('BeatPlan')},
+            // Beat setup (every role: staff see only their own beat; only the owner creates
+            // a beat or assigns its salesman). Today's beat itself is on the dashboard.
+            {title: t('settings.beatSetup'), onPress: () => navigation.navigate('BeatPlan')},
           ]}
         />
 
@@ -382,8 +383,6 @@ export function SettingsScreen({
           title={t('settings.group.money')}
           rows={[
             canData && {title: t('recon.title'), onPress: () => navigation.navigate('Reconciliation')},
-            canData && {title: t('close.title'), onPress: () => navigation.navigate('DailyClose')},
-            {title: t('settings.cashCounter'), onPress: () => navigation.navigate('CashCounter')},
           ]}>
           {canManageSettings ? (
             <View className="rounded-2xl border border-border bg-white p-4" style={{gap: 14}}>
@@ -418,15 +417,9 @@ export function SettingsScreen({
         <Group
           title={t('settings.group.stock')}
           rows={[
-            canManageSettings && {title: t('settings.itemCatalog'), onPress: () => navigation.navigate('Items')},
-            canData && {title: t('stock.title'), onPress: () => navigation.navigate('Stock')},
-            canData && {title: t('reorder.title'), onPress: () => navigation.navigate('Reorder')},
             can(PERMISSIONS.ENTRY_CREATE) && {title: t('order.queueTitle'), onPress: () => navigation.navigate('OrderQueue')},
             can(PERMISSIONS.ENTRY_CREATE) && {title: t('drafts.title'), onPress: () => navigation.navigate('EveningOrders')},
-            canData
-              ? {title: t('deliveryStatus.title'), onPress: () => navigation.navigate('DeliveryStatus')}
-              : can(PERMISSIONS.ENTRY_CREATE) && {title: t('day.title'), onPress: () => navigation.navigate('DriverDay')},
-            can(PERMISSIONS.REPORTS_VIEW) && {title: t('adherence.title'), onPress: () => navigation.navigate('BeatAdherence')},
+            !canData && can(PERMISSIONS.ENTRY_CREATE) && {title: t('day.title'), onPress: () => navigation.navigate('DriverDay')},
             canData && {title: t('schemes.title'), onPress: () => navigation.navigate('Schemes')},
           ]}>
           {canManageSettings ? <BillPrefixCard /> : null}
@@ -436,7 +429,6 @@ export function SettingsScreen({
         <Group
           title={t('settings.group.customers')}
           rows={[
-            canManageSettings && {title: t('bulk.settingsButton'), onPress: () => navigation.navigate('BulkStatements')},
             canManageSettings && {title: t('reminders.rules.title'), onPress: () => navigation.navigate('ReminderRules')},
           ]}>
           {canManageSettings ? <StatementLanguageSetting /> : null}
@@ -445,7 +437,8 @@ export function SettingsScreen({
         <Group
           title={t('settings.group.gst')}
           rows={[
-            can(PERMISSIONS.REPORTS_VIEW) && {title: t('gst.reportsTitle'), onPress: () => navigation.navigate('GstReports')},
+            // GSTIN and state live on the business form; the GST reports and CA export are on the dashboard.
+            canManageSettings && {title: t('settings.gstDetails'), onPress: () => navigation.navigate('BusinessEdit')},
           ]}
         />
 

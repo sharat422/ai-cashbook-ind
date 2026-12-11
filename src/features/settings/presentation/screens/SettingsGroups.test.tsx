@@ -43,7 +43,7 @@ async function render(role: string): Promise<{r: ReactTestRenderer; navigate: je
   return {r, navigate};
 }
 
-test('the owner sees every group; a row opens its screen', async () => {
+test('the owner sees every group; setup stays; daily work is only on the dashboard', async () => {
   const {r, navigate} = await render('owner');
   const shown = texts(r);
   for (const heading of ['Team & beats', 'Collections, bank & cash', 'Stock, items & schemes',
@@ -53,29 +53,29 @@ test('the owner sees every group; a row opens its screen', async () => {
   expect(shown).toContain('bill-prefix-card'); // the setting cards sit in their group
   await act(async () => { r.root.findByProps({testID: 'settings-sync'}).props.onPress(); });
   expect(navigate).toHaveBeenCalledWith('SyncStatus');
-  // Beats: one row that opens the beat list.
-  const beats = r.root.findAll(n => typeof n.props.onPress === 'function' && texts({root: n} as never).includes('🗺️ Beats'))[0];
-  await act(async () => { beats.props.onPress(); });
-  expect(navigate).toHaveBeenCalledWith('BeatPlan');
-  // Daily close: its own row beside the Cash counter (a separate flow, not the calculator).
   const row = (label: string) =>
     r.root.findAll(n => typeof n.props.onPress === 'function' && texts({root: n} as never).includes(label))[0];
-  expect(row('🪙 Cash counter')).toBeTruthy();
-  await act(async () => { row('📋 Daily close').props.onPress(); });
-  expect(navigate).toHaveBeenCalledWith('DailyClose');
-  // GST invoices & CA export: the export screen (an invoice itself opens from its sale).
-  await act(async () => { row('🧾 GST invoices & CA export').props.onPress(); });
-  expect(navigate).toHaveBeenCalledWith('GstReports');
-  // Stock is reached from the Item catalog: an item's detail has stock in / out and its history.
-  await act(async () => { row('🏷️ Item catalog').props.onPress(); });
-  expect(navigate).toHaveBeenCalledWith('Items');
+  // Setup stays: beat setup (create a beat, assign its salesman), team, GST details, business, UPI, app lock, language.
+  for (const [label, route] of [['🗺️ Beat setup', 'BeatPlan'], ['👥 Team & roles', 'Team'],
+    ['🧾 GST details', 'BusinessEdit'], ['✏️ Edit business info', 'BusinessEdit']]) {
+    navigate.mockClear();
+    await act(async () => { row(label).props.onPress(); });
+    expect(navigate).toHaveBeenCalledWith(route);
+  }
+  expect(r.root.findByProps({testID: 'upi-save'})).toBeTruthy();
+  expect(shown).toEqual(expect.arrayContaining(['App lock', 'Content language', '☁️ Restore data from cloud']));
+  // Daily work is on the dashboard now: no second door to it here (the screens themselves stay).
+  for (const gone of ['🗺️ Beats', '📋 Daily close', '🪙 Cash counter', '🧾 GST invoices & CA export', '🏷️ Item catalog',
+    '📦 Stock', 'Reorder', 'Deliveries', 'Beat performance', '📨 Send statements to all retailers']) {
+    expect(shown).not.toContain(gone);
+  }
   act(() => r.unmount());
 });
 
 test('staff see no owner-only group or row', async () => {
   const {r} = await render('staff');
   const shown = texts(r);
-  expect(shown).toContain('🗺️ Beats'); // every role: staff see only their own beat there
+  expect(shown).toContain('🗺️ Beat setup'); // every role: staff see only their own beat there
   expect(shown).not.toContain('👥 Team & roles');
   expect(shown).not.toContain('Customers & statements');
   expect(shown).not.toContain('🏷️ Item catalog');

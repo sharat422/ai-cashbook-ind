@@ -24,6 +24,9 @@ export function CustomerListScreen({
   const t = useT();
   const canAdd = usePermissions().can(PERMISSIONS.ENTRY_CREATE); // read-only roles can't add
   const [search, setSearch] = React.useState(route.params?.search ?? '');
+  // From the dashboard: the customer for a new bill, or to collect from. The list is
+  // replaced, so Back from the bill or payment returns to the dashboard.
+  const then = route.params?.then;
   const debounced = useDebouncedValue(search, 350);
 
   const {
@@ -43,10 +46,13 @@ export function CustomerListScreen({
     ({item}: {item: Customer}) => (
       <CustomerCard
         customer={item}
-        onPress={() => navigation.navigate('CustomerProfile', {customer: item})}
+        onPress={() =>
+          then === 'bill' ? navigation.replace('Bill', {customer: {id: item.id, fullName: item.fullName}})
+            : then === 'collect' ? navigation.replace('CustomerProfile', {customer: item, collect: true})
+              : navigation.navigate('CustomerProfile', {customer: item})}
       />
     ),
-    [navigation],
+    [navigation, then],
   );
   const keyExtractor = useCallback((item: Customer) => item.id, []);
   const getItemLayout = useCallback(
@@ -70,7 +76,9 @@ export function CustomerListScreen({
     <Screen scroll={false} edges={['top']}>
       <View className="pb-3 pt-4">
         <View className="flex-row items-center justify-between">
-          <Text variant="title">{t('customers.title')}</Text>
+          <Text variant="title" className="flex-1 pr-3">
+            {then ? t(then === 'bill' ? 'customers.pickForBill' : 'customers.pickForCollect') : t('customers.title')}
+          </Text>
           {canAdd ? (
           <Pressable
             accessibilityRole="button"

@@ -120,8 +120,10 @@ export type AppStackParamList = {
   Notifications: undefined;
   KhataDashboard: undefined;
   KhataInsights: undefined;
-  Customers: {search?: string} | undefined;
-  CustomerProfile: {customer: Customer};
+  /** then: pick a customer for a new bill, or to collect a payment (dashboard's Today's Work). */
+  Customers: {search?: string; then?: 'bill' | 'collect'} | undefined;
+  /** collect: open with Receive payment showing. */
+  CustomerProfile: {customer: Customer; collect?: boolean};
   CustomerForm: {customer?: Customer} | undefined;
   /** beatId: recorded from a beat day-list, for that beat's daily close. */
   AddCredit: {customer: Customer; beatId?: string};

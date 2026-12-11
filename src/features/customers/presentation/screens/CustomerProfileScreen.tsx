@@ -71,7 +71,7 @@ export function CustomerProfileScreen({
   const {receivePayment} = useLedgerMutations(customer.id);
   const online = useConnectivity();
 
-  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(route.params.collect === true);
   const [paidAmount, setPaidAmount] = useState<number | null>(null);
   const [reminderOpen, setReminderOpen] = useState(false);
   const [limitOpen, setLimitOpen] = useState(false);
