@@ -28,8 +28,10 @@
 #
 # GIT BRANCH → WORKFLOW (auto-build on push, via each workflow's `triggering`):
 #   * push to dev   → android + ios-staging       (→ staging backend)
-#   * push to main  → android-production + ios-production (→ production backend)
-# So a merge to main auto-builds + uploads the production apps to TestFlight/Play.
+#   * push to main  → nothing. android-production + ios-production (→ production
+#     backend) run only when started by hand in Codemagic, so a merge to main never
+#     uploads an app to TestFlight/Play by itself. Put the `triggering` block back
+#     on both to restore auto-builds from main.
 # NOTE: Codemagic only honours `triggering` when a webhook connects this repo to
 # the app (Codemagic → app settings → connect repository / add webhook). You can
 # still run any workflow manually from the Codemagic UI regardless.
@@ -181,12 +183,7 @@ workflows:
     name: Android · Production (signed AAB for Play)
     max_build_duration: 60
     instance_type: linux_x2
-    triggering:
-      events: [push]
-      cancel_previous_builds: true
-      branch_patterns:
-        - pattern: main
-          include: true
+    # No triggering: production builds run only when started by hand in Codemagic.
     environment:
       node: 18.20.4
       java: 17
@@ -301,12 +298,7 @@ workflows:
     name: iOS · Production (TestFlight)
     max_build_duration: 90
     instance_type: mac_mini_m2
-    triggering:
-      events: [push]
-      cancel_previous_builds: true
-      branch_patterns:
-        - pattern: main
-          include: true
+    # No triggering: production builds run only when started by hand in Codemagic.
     integrations:
       app_store_connect: AICashBook
     environment:
