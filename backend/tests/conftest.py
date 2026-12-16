@@ -20,7 +20,7 @@ import pytest
 
 # --- Point the app at an isolated test DB BEFORE importing it. --------------
 # The engine is created at import time from these env vars, so they must be set
-# first. DEBUG with no SMS key uses the dev sender (a random code, hashed); the
+# first. SMS_PROVIDER=mock uses the mock sender (a random code, hashed); the
 # tests fix that code to TEST_OTP below. There is no master OTP.
 #
 # By default the suite uses a throwaway on-disk SQLite file. To exercise the
@@ -52,7 +52,11 @@ def _resolve_test_db_url() -> str:
 
 os.environ["DATABASE_URL"] = _resolve_test_db_url()
 os.environ["DEBUG"] = "true"
-os.environ["STARTMESSAGING_API_KEY"] = ""  # never a real SMS from the tests
+os.environ["APP_ENV"] = "dev"
+os.environ["SMS_PROVIDER"] = "mock"  # never a real SMS from the tests
+os.environ["STARTMESSAGING_API_KEY"] = ""
+os.environ["MESSAGECENTRAL_CUSTOMER_ID"] = ""
+os.environ["REVIEW_LOGIN_PHONE"] = os.environ["REVIEW_LOGIN_CODE"] = ""
 os.environ.setdefault("PUBLIC_BASE_URL", "http://testserver")
 # Ensure the platform auto-URL logic doesn't override PUBLIC_BASE_URL here.
 os.environ.pop("RENDER_EXTERNAL_URL", None)
@@ -65,6 +69,7 @@ from app import otp as _otp  # noqa: E402
 TEST_OTP = "424242"  # the code every test login gets (only here: the server makes a random one)
 REAL_NEW_CODE = _otp._new_code
 _otp._new_code = lambda: TEST_OTP
+_otp.MAX_PER_IP = 10**9  # the suite logs in hundreds of users from one test client (the limit has its own test)
 
 
 def today_iso() -> str:

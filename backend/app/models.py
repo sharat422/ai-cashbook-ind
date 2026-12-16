@@ -47,16 +47,17 @@ class User(Base):
 class OtpChallenge(Base):
     """A login code asked for (prompt 1): kept in the database, not in a server's
     memory, so a restart or a second process doesn't lose it. The code itself
-    lives at the SMS provider (StartMessaging generates and checks it); only the
-    debug sender, with no provider, keeps a hash of its own code here."""
+    is checked by the SMS provider (StartMessaging or MessageCentral); only the mock
+    sender (staging) keeps a hash of its own code here."""
 
     __tablename__ = "otp_challenges"
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True)  # the app's verificationId
     mobile: Mapped[str] = mapped_column(String(20), index=True)
-    provider: Mapped[str] = mapped_column(String(20))  # startmessaging | dev
+    provider: Mapped[str] = mapped_column(String(20))  # startmessaging | messagecentral | mock | review
     request_id: Mapped[str | None] = mapped_column(String(80), nullable=True)  # the provider's id
-    code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)  # dev sender only
+    code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)  # mock sender only
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)  # who asked: the per-IP limit
     expires_at: Mapped[str] = mapped_column(String(40))  # ISO UTC
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     used_at: Mapped[str | None] = mapped_column(String(40), nullable=True)

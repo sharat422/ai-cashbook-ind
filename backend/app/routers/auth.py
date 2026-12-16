@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from ..calc import today_iso
 from ..config import settings
 from ..database import get_db
 from ..errors import AppError
+from ..link_limits import client_ip
 from ..monitoring import record_failed_login
 from ..deps import get_current_membership, require
 from ..models import Business, BusinessMember, User, now_iso
@@ -43,11 +44,11 @@ class CreateBusinessInput(BaseModel):
 
 
 @router.post("/auth/otp/request")
-def request_otp(body: RequestOtpInput, db: Session = Depends(get_db)) -> dict:
-    """Send a login code by SMS (StartMessaging). The challenge is kept in the
+def request_otp(body: RequestOtpInput, request: Request, db: Session = Depends(get_db)) -> dict:
+    """Send a login code by SMS (SMS_PROVIDER). The challenge is kept in the
     database: a restart doesn't lose it. No code is ever returned to the app."""
     mobile = validate_mobile(body.mobile)  # reject malformed numbers up front
-    challenge = otp.request(db, mobile)
+    challenge = otp.request(db, mobile, client_ip(request))
     return {"verificationId": challenge.id, "mobile": mobile}
 
 

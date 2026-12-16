@@ -41,8 +41,10 @@ class Provider:
 
 @pytest.fixture
 def sms(monkeypatch):
+    monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "sms_provider", "startmessaging")
     monkeypatch.setattr(settings, "startmessaging_api_key", "sm_live_test")
-    monkeypatch.setattr(settings, "debug", False)  # production: no dev sender
+    monkeypatch.setattr(settings, "debug", False)  # production
     monkeypatch.setattr(settings, "rate_limit_enabled", False)  # the per-IP limiter has its own tests
     provider = Provider()
     monkeypatch.setattr(otp.httpx, "post", provider)

@@ -35,8 +35,7 @@ interface FeatureType {
 /**
  * Every dashboard feature, grouped by the owner's table (dashboard Prompt 1), in
  * its order. At most 6 per type (Prompt 2: a 7th is reported, not added). Left out because the app has no screen for them: Promises Due (a
- * card on the dashboard when something is due), All Bills, Godown to Van (the
- * Transfer button on each item in Stock).
+ * card on the dashboard when something is due), All Bills.
  */
 export const FEATURE_TYPES: FeatureType[] = [
   {key: 'beat', icon: '🗺️', name: 'home.type.beat', full: 'home.type.beatFull', features: [
@@ -67,6 +66,9 @@ export const FEATURE_TYPES: FeatureType[] = [
   ]},
   {key: 'stock', icon: '📦', name: 'home.type.stock', full: 'home.type.stockFull', features: [
     {key: 'stock', icon: '📦', title: 'home.f.stock', sub: 'home.f.stockSub', open: n => n.navigate('Stock'), needs: P.DATA_VIEW},
+    // Loading a van is the Transfer button on an item in Stock; only the owner may move godown stock.
+    {key: 'godownToVan', icon: '🚛', title: 'home.f.godownToVan', sub: 'home.f.godownToVanSub',
+      open: n => n.navigate('Stock'), needs: P.ENTRY_EDIT},
     {key: 'deliveries', icon: '🚚', title: 'home.f.deliveries', sub: 'home.f.deliveriesSub',
       open: n => n.navigate('DeliveryStatus'), needs: P.DATA_VIEW},
     {key: 'reorder', icon: '🛒', title: 'home.f.reorder', sub: 'home.f.reorderSub', open: n => n.navigate('Reorder'), needs: P.DATA_VIEW},

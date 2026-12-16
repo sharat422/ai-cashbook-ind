@@ -455,6 +455,8 @@
   "home.f.statementsSub": "Share on WhatsApp",
   "home.f.stock": "Stock",
   "home.f.stockSub": "Godown and van stock",
+  "home.f.godownToVan": "Godown to Van",
+  "home.f.godownToVanSub": "Load van for today",
   "home.f.tally": "Tally / CA Export",
   "home.f.tallySub": "Excel / CSV for CA",
   "home.f.todayBeat": "Today's Beat",
@@ -2652,6 +2654,8 @@
   "errors.code.otp_send_failed": "Could not send the code — try again.",
   "errors.code.otp_check_failed": "Could not check the code — try again.",
   "errors.code.otp_too_many": "Too many codes for this number. Try again in 5 minutes.",
+  "errors.code.otp_too_many_ip": "Too many codes asked from this network. Try again in 10 minutes.",
+  "errors.code.otp_locked": "Too many wrong codes. Try again in 30 minutes.",
   "errors.code.otp_expired": "This code has expired or was already used. Ask for a new code.",
   "errors.code.daily_login_required": "A new day: log in again with an OTP.",
   "errors.code.otp_wrong": "Wrong code. {left} tries left."

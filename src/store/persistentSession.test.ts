@@ -75,6 +75,12 @@ test('Log out: the next start asks for a code', async () => {
   expect(await stored()).toMatchObject({token: null, user: null, business: null, lastOtpLoginDate: null});
 });
 
+test('a new phone (nothing saved on it): the first open is the OTP login, not the PIN', async () => {
+  await coldStart();
+  expect(useAuthStore.getState().status()).toBe('unauthenticated');
+  expect(useAuthStore.getState().token).toBeNull();
+});
+
 test('the next India day: the first open asks for an OTP; the business and open work stay', async () => {
   useAuthStore.getState().setSession({token: 'jwt-30-days', user: ravi});
   useAuthStore.getState().setBusiness(shop);

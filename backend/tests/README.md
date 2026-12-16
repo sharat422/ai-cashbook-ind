@@ -41,7 +41,9 @@ python -m pytest tests/test_customers_ledger.py   # a single file
 ## Notes
 - Date-sensitive tests use the same UTC "today" the backend uses, so they stay
   green regardless of when they run.
-- The suite sets `DEBUG=true`, no SMS key (so the dev sender is used, never a real
-  SMS) and an isolated `DATABASE_URL` **before** importing the app (the engine is
-  built at import). It fixes the dev sender's code to `TEST_OTP`; `MASTER_OTP` is unset.
+- The suite sets `DEBUG=true`, `APP_ENV=dev`, `SMS_PROVIDER=mock` (never a real SMS), no provider
+  keys, no review number and an isolated `DATABASE_URL` **before** importing the app
+  (the engine is built at import). It fixes the mock code to `TEST_OTP` and lifts the
+  per-IP code limit (one test client logs in hundreds of users; the limit has its own
+  test); `MASTER_OTP` is unset.
 - Artifacts (`test_e2e.db`, `.pytest_cache/`) are git-ignored.

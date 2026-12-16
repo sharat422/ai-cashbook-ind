@@ -23,7 +23,9 @@ data never mix. Each has its own web service, its own PostgreSQL, and its own
 | URL | `https://smart-cashbook-api.onrender.com` | `https://ai-cashbook-ind.onrender.com` |
 | Database | `smart-cashbook-db-staging` | `smart-cashbook-db-prod` |
 | Region | Oregon (US) | Singapore (near India) |
-| `DEBUG` | `true` (debug tools; login by SMS once `STARTMESSAGING_API_KEY` is set) | `false` (login by SMS — see §7) |
+| `DEBUG` | `true` (debug tools) | `false` |
+| `APP_ENV` | `staging` | `production` |
+| `SMS_PROVIDER` | `mock` (no SMS; test code 123456) | `startmessaging` (real SMS — see §7) |
 | Use it for | USA testing now, iterating | India final test + launch |
 
 **Apply both:** Render → **New +** → **Blueprint** → this repo → **Apply**. One
@@ -71,8 +73,12 @@ in the dashboard, never in git). For **local** dev, put them in `backend/.env`.
 | `JWT_SECRET` | ✅ Yes | ✅ generated | §3 |
 | `JWT_EXPIRE_MINUTES` | ✅ (has default) | ✅ `43200` (30d) | — |
 | `DEBUG` | ✅ | ✅ `true` | §7 (⚠️ security) |
-| `STARTMESSAGING_API_KEY` | ✅ Yes (production) | ⬜ secret, set in the dashboard | §7 |
+| `APP_ENV` | ✅ | ✅ `staging` / `production` | §7 |
+| `SMS_PROVIDER` | ✅ | ✅ `mock` staging, `startmessaging` production | §7 |
+| `STARTMESSAGING_API_KEY` | ✅ Production only (never staging) | ⬜ secret, set in the dashboard | §7 |
 | `STARTMESSAGING_TEMPLATE_ID` | Only if StartMessaging gives you one | ⬜ blank | §7 |
+| `MESSAGECENTRAL_CUSTOMER_ID`, `MESSAGECENTRAL_KEY` | Optional (production fallback) | ⬜ secret | §7 |
+| `REVIEW_LOGIN_PHONE`, `REVIEW_LOGIN_CODE` | For store review / owner abroad (production) | ⬜ secret | §7 |
 | `CORS_ORIGINS` | ✅ (has default) | ✅ `*` | — |
 | `OPENAI_API_KEY` | Optional | ⬜ blank | §4 |
 | `OPENAI_MODEL` | Optional | ✅ `gpt-4o-mini` | — |
@@ -192,6 +198,25 @@ The app only calls the endpoint when its **own** flag is on:
 
 ## 7. Login codes by SMS (StartMessaging)
 
+The OTP code is the same in every environment (written once, merged dev → main);
+only env vars differ, and the code enforces them. **Live SMS only in production, on
+main.** **Staging/dev:** `APP_ENV=staging`, `SMS_PROVIDER=mock`: no SMS, no cost, no
+StartMessaging key on the service (the server logs an error at start if one is
+there, and refuses a real SMS outside production even with
+`SMS_PROVIDER=startmessaging`); each code is in the service log and `MASTER_OTP`
+123456 also logs in (fictional data only). **Production:** `APP_ENV=production`,
+`SMS_PROVIDER=startmessaging` and `STARTMESSAGING_API_KEY`, set in the production
+dashboard only; with any other `SMS_PROVIDER` production login fails closed (no
+mock, no test code). The app never talks to StartMessaging; the server does.
+
+**Three gates, in order:** Gate 1 — everything on dev/staging in mock mode, tests
+pass, report to the owner; no merge to main, no store build. Gate 2 — the owner
+approves the Gate 1 report; merge dev → main. Gate 3 — production (pre-launch, not
+public, no store submission) with the live env above; the live tests (MANUAL_TESTING
+1.10a, 1.10d, 1.10f and the smoke day). If one fails, production stays non-public,
+no store build is submitted, and the report gives the provider's error (never the
+key or a code). Top up the StartMessaging wallet (₹500) before Gate 3.
+
 Login is by a 6-digit code sent by SMS through **StartMessaging**
 (https://startmessaging.com): ₹0.25 per code, sent on StartMessaging's own
 DLT-registered route, so no DLT registration or company paperwork of our own.
@@ -200,15 +225,18 @@ The server makes a random code, StartMessaging sends it and checks it, and only
 its `verified: true` logs anyone in. The server keeps each pending login (which
 number, StartMessaging's request id, when it expires, 3 tries) in the database,
 never the code, so a restart doesn't lose it. At most 3 codes per number every
-5 minutes. **No master OTP in production:** `MASTER_OTP` (staging's test code,
-123456) works only with `DEBUG=true`, so the production service ignores it.
+5 minutes and 20 per IP every 10 minutes; 6 wrong tries since the number's last
+login lock it for 30 minutes ("Too many wrong codes"). No code is ever logged
+outside mock mode. **No master OTP in production:** `MASTER_OTP` works only with
+`SMS_PROVIDER=mock`, so with StartMessaging it's just a wrong code.
 
 1. Sign up at StartMessaging (email + phone), top up the wallet (₹500 is plenty
    to start), and create an API key.
-2. Set it as `STARTMESSAGING_API_KEY` in the Render dashboard of each service
-   (never in code or in `render.yaml`). Without it, production sends no code and
-   the app says "Could not send the code — try again"; staging (`DEBUG=true`)
-   writes the code to the service log instead.
+2. Set it as `STARTMESSAGING_API_KEY` in the Render dashboard of the
+   **production** service only (never staging, code, `render.yaml`, the app or
+   chat). Without it production sends no code and the app says "Could not send
+   the code — try again". If an older staging service still has the key, delete it
+   there.
 3. If your StartMessaging account gives you an OTP template id, set it as
    `STARTMESSAGING_TEMPLATE_ID` too (leave it unset otherwise).
 4. Keep the wallet topped up: an empty wallet is the same "Could not send the
@@ -219,8 +247,32 @@ for the rest of that day (reopening asks for the PIN/fingerprint, if set), and
 the server refuses a token after midnight IST (401 `daily_login_required`) until
 the next OTP — the 30-day token is for API calls only. An OTP is also asked after
 Log out or when access is removed. Cost: about one code per person per working
-day (≈ ₹6.50 a person a month at 26 days). Fallback provider if
-StartMessaging doesn't work out: MessageCentral VerifyNow (₹0.30, also no DLT).
+day (≈ ₹6.50 a person a month at 26 days).
+
+**Fallback: MessageCentral VerifyNow** (never MSG91 or Twilio). Used only when
+StartMessaging can't send (down, refused, no key), not when it rate-limits a
+number. MessageCentral makes and checks its own 6-digit code. Set
+`MESSAGECENTRAL_CUSTOMER_ID` and `MESSAGECENTRAL_KEY` (the key as its dashboard
+shows it; the server Base64-encodes it) in the production dashboard; both blank =
+no fallback. Built from MessageCentral's v3 API pages and not yet tried against a
+live account: include it in the live test (e.g. a wrong StartMessaging key for
+one try).
+
+**Store review / owner abroad: one review number.** `REVIEW_LOGIN_PHONE` (10
+digits) and `REVIEW_LOGIN_CODE` (6 digits), production dashboard only. That number
+gets no SMS and logs in only with that code, from anywhere (no geo/IP block:
+Apple/Google reviewers outside India, the owner in the USA). The code works for no
+other number; the number is rate-limited and locked like any other (wrong codes
+count), and each try is logged (never the code). Rotate it by changing the code in
+the dashboard; turn it off by blanking both: it stops at once, even for a code
+already asked for. Give its sample data once: from a shell with the same two values
+set as environment variables, `cd backend && python -m app.review_seed
+https://ai-cashbook-ind.onrender.com` (fictional "Sample Traders (demo)": one beat,
+5 shops, open bills, godown + van stock; a second run changes nothing). Put the
+number and code in the store review notes only.
+
+Supersedes the OTP section of dev-pack-final-two-sms-otp-applock-2026-11-29.md
+and the staging-live-test step of the 14 Dec mock-first pack.
 
 ---
 

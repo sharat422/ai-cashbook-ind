@@ -2655,7 +2655,11 @@
     "errors.code.daily_login_required": "6ce3c519bfef",
     "errors.code.otp_wrong": "366b0d24c9f3",
     "settings.beatSetup": "3dcafe6917a1",
-    "settings.gstDetails": "8d3c465b4e95"
+    "settings.gstDetails": "8d3c465b4e95",
+    "home.f.godownToVan": "fd522a63a99f",
+    "home.f.godownToVanSub": "3417ef3402e9",
+    "errors.code.otp_too_many_ip": "de627f260e97",
+    "errors.code.otp_locked": "62cdcb5966db"
   },
   "gu": {
     "account.deleteAccount": "5b4180f40b06",
@@ -5313,7 +5317,11 @@
     "errors.code.daily_login_required": "6ce3c519bfef",
     "errors.code.otp_wrong": "366b0d24c9f3",
     "settings.beatSetup": "3dcafe6917a1",
-    "settings.gstDetails": "8d3c465b4e95"
+    "settings.gstDetails": "8d3c465b4e95",
+    "home.f.godownToVan": "fd522a63a99f",
+    "home.f.godownToVanSub": "3417ef3402e9",
+    "errors.code.otp_too_many_ip": "de627f260e97",
+    "errors.code.otp_locked": "62cdcb5966db"
   },
   "hi": {
     "account.deleteAccount": "5b4180f40b06",
@@ -7971,7 +7979,11 @@
     "errors.code.daily_login_required": "6ce3c519bfef",
     "errors.code.otp_wrong": "366b0d24c9f3",
     "settings.beatSetup": "3dcafe6917a1",
-    "settings.gstDetails": "8d3c465b4e95"
+    "settings.gstDetails": "8d3c465b4e95",
+    "home.f.godownToVan": "fd522a63a99f",
+    "home.f.godownToVanSub": "3417ef3402e9",
+    "errors.code.otp_too_many_ip": "de627f260e97",
+    "errors.code.otp_locked": "62cdcb5966db"
   },
   "hinglish": {
     "account.deleteAccount": "5b4180f40b06",
@@ -10629,7 +10641,11 @@
     "errors.code.daily_login_required": "6ce3c519bfef",
     "errors.code.otp_wrong": "366b0d24c9f3",
     "settings.beatSetup": "3dcafe6917a1",
-    "settings.gstDetails": "8d3c465b4e95"
+    "settings.gstDetails": "8d3c465b4e95",
+    "home.f.godownToVan": "fd522a63a99f",
+    "home.f.godownToVanSub": "3417ef3402e9",
+    "errors.code.otp_too_many_ip": "de627f260e97",
+    "errors.code.otp_locked": "62cdcb5966db"
   },
   "kn": {
     "account.deleteAccount": "5b4180f40b06",
@@ -13287,7 +13303,11 @@
     "errors.code.daily_login_required": "6ce3c519bfef",
     "errors.code.otp_wrong": "366b0d24c9f3",
     "settings.beatSetup": "3dcafe6917a1",
-    "settings.gstDetails": "8d3c465b4e95"
+    "settings.gstDetails": "8d3c465b4e95",
+    "home.f.godownToVan": "fd522a63a99f",
+    "home.f.godownToVanSub": "3417ef3402e9",
+    "errors.code.otp_too_many_ip": "de627f260e97",
+    "errors.code.otp_locked": "62cdcb5966db"
   },
   "ml": {
     "account.deleteAccount": "5b4180f40b06",
@@ -15945,7 +15965,11 @@
     "errors.code.daily_login_required": "6ce3c519bfef",
     "errors.code.otp_wrong": "366b0d24c9f3",
     "settings.beatSetup": "3dcafe6917a1",
-    "settings.gstDetails": "8d3c465b4e95"
+    "settings.gstDetails": "8d3c465b4e95",
+    "home.f.godownToVan": "fd522a63a99f",
+    "home.f.godownToVanSub": "3417ef3402e9",
+    "errors.code.otp_too_many_ip": "de627f260e97",
+    "errors.code.otp_locked": "62cdcb5966db"
   },
   "mr": {
     "account.deleteAccount": "5b4180f40b06",
@@ -18603,7 +18627,11 @@
     "errors.code.daily_login_required": "6ce3c519bfef",
     "errors.code.otp_wrong": "366b0d24c9f3",
     "settings.beatSetup": "3dcafe6917a1",
-    "settings.gstDetails": "8d3c465b4e95"
+    "settings.gstDetails": "8d3c465b4e95",
+    "home.f.godownToVan": "fd522a63a99f",
+    "home.f.godownToVanSub": "3417ef3402e9",
+    "errors.code.otp_too_many_ip": "de627f260e97",
+    "errors.code.otp_locked": "62cdcb5966db"
   },
   "pa": {
     "account.deleteAccount": "5b4180f40b06",
@@ -21261,7 +21289,11 @@
     "errors.code.daily_login_required": "6ce3c519bfef",
     "errors.code.otp_wrong": "366b0d24c9f3",
     "settings.beatSetup": "3dcafe6917a1",
-    "settings.gstDetails": "8d3c465b4e95"
+    "settings.gstDetails": "8d3c465b4e95",
+    "home.f.godownToVan": "fd522a63a99f",
+    "home.f.godownToVanSub": "3417ef3402e9",
+    "errors.code.otp_too_many_ip": "de627f260e97",
+    "errors.code.otp_locked": "62cdcb5966db"
   },
   "ta": {
     "account.deleteAccount": "5b4180f40b06",
@@ -23919,7 +23951,11 @@
     "errors.code.daily_login_required": "6ce3c519bfef",
     "errors.code.otp_wrong": "366b0d24c9f3",
     "settings.beatSetup": "3dcafe6917a1",
-    "settings.gstDetails": "8d3c465b4e95"
+    "settings.gstDetails": "8d3c465b4e95",
+    "home.f.godownToVan": "fd522a63a99f",
+    "home.f.godownToVanSub": "3417ef3402e9",
+    "errors.code.otp_too_many_ip": "de627f260e97",
+    "errors.code.otp_locked": "62cdcb5966db"
   },
   "te": {
     "account.deleteAccount": "5b4180f40b06",
@@ -26577,6 +26613,10 @@
     "errors.code.daily_login_required": "6ce3c519bfef",
     "errors.code.otp_wrong": "366b0d24c9f3",
     "settings.beatSetup": "3dcafe6917a1",
-    "settings.gstDetails": "8d3c465b4e95"
+    "settings.gstDetails": "8d3c465b4e95",
+    "home.f.godownToVan": "fd522a63a99f",
+    "home.f.godownToVanSub": "3417ef3402e9",
+    "errors.code.otp_too_many_ip": "de627f260e97",
+    "errors.code.otp_locked": "62cdcb5966db"
   }
 }

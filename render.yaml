@@ -1,7 +1,8 @@
 # Render Blueprint — TWO environments for the FastAPI backend:
 #
 #   • staging     smart-cashbook-api        → https://smart-cashbook-api.onrender.com
-#                 Testing playground. DEBUG=true so testers can log in with OTP 123456.
+#                 Testing playground. DEBUG=true, SMS_PROVIDER=mock: no real SMS; testers
+#                 log in with OTP 123456 (fictional data only).
 #                 Its own throwaway Postgres. This is what current TestFlight builds hit.
 #
 #   • production  smart-cashbook-api-prod   → https://ai-cashbook-ind.onrender.com
@@ -67,16 +68,18 @@ services:
         fromDatabase:
           name: smart-cashbook-db-staging
           property: connectionString
-      # Staging: debug tools on. Login codes come by real SMS (StartMessaging, ₹0.25
-      # each) once STARTMESSAGING_API_KEY is set in the dashboard; without it the
-      # code is only in this service's log. MASTER_OTP 123456 also logs in here
-      # (staging only: it works only with DEBUG=true).
+      # Staging: debug tools on. APP_ENV=staging + SMS_PROVIDER=mock: no SMS is ever
+      # sent (the code refuses a real SMS outside production, whatever SMS_PROVIDER
+      # says); each code is written to this service's log, and MASTER_OTP 123456 also
+      # logs in (mock mode only). Never put STARTMESSAGING_API_KEY on this service.
       - key: DEBUG
         value: "true"
+      - key: APP_ENV
+        value: "staging"
+      - key: SMS_PROVIDER
+        value: "mock"
       - key: MASTER_OTP
         value: "123456"
-      - key: STARTMESSAGING_API_KEY
-        sync: false
       - key: CORS_ORIGINS
         value: "*"
       # Breach detection: Sentry DSN (real-time error/alert email) + an owner
@@ -143,12 +146,29 @@ services:
           name: smart-cashbook-db-prod
           property: connectionString
       # Production posture: real auth. Login codes by SMS through StartMessaging:
-      # set STARTMESSAGING_API_KEY in the dashboard (never in code) and keep the
-      # wallet topped up. Without the key no code is sent ("Could not send the
-      # code — try again"). No master OTP: with DEBUG=false MASTER_OTP is ignored.
+      # set STARTMESSAGING_API_KEY in the dashboard only (never in code or the app)
+      # and keep the wallet topped up. Without it no code is sent ("Could not send
+      # the code — try again"). APP_ENV=production: login fails closed unless
+      # SMS_PROVIDER=startmessaging (no mock, no test code here, ever).
+      # Fallback when StartMessaging can't send: MessageCentral VerifyNow (both
+      # MESSAGECENTRAL_* blank = no fallback). Store review / owner abroad: ONE
+      # REVIEW_LOGIN_PHONE that logs in with ONE fixed 6-digit REVIEW_LOGIN_CODE,
+      # no SMS; blank both to turn it off.
       - key: DEBUG
         value: "false"
+      - key: APP_ENV
+        value: "production"
+      - key: SMS_PROVIDER
+        value: "startmessaging"
       - key: STARTMESSAGING_API_KEY
+        sync: false
+      - key: MESSAGECENTRAL_CUSTOMER_ID
+        sync: false
+      - key: MESSAGECENTRAL_KEY
+        sync: false
+      - key: REVIEW_LOGIN_PHONE
+        sync: false
+      - key: REVIEW_LOGIN_CODE
         sync: false
       - key: CORS_ORIGINS
         value: "*"

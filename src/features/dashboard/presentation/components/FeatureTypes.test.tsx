@@ -50,7 +50,9 @@ test('the six types, in order, each with its features from the owner\'s table', 
   expect(rows['type-beat']).toEqual(['feature-todayBeat', 'feature-beatLedger', 'feature-beatPerformance', 'feature-outstanding']);
   expect(rows['type-money']).toEqual(['feature-income', 'feature-expense', 'feature-cashCounter', 'feature-entries',
     'feature-recurring', 'feature-categorize']);
-  expect(Object.values(rows).flat()).toHaveLength(29);
+  expect(rows['type-stock']).toEqual(['feature-stock', 'feature-godownToVan', 'feature-deliveries', 'feature-reorder',
+    'feature-items', 'feature-addItem']);
+  expect(Object.values(rows).flat()).toHaveLength(30);
 });
 
 /** Each popup row and the one screen it opens (the owner's grouping table). */
@@ -59,7 +61,7 @@ const ROUTE: Record<string, unknown[]> = {
   outstanding: ['CustomerInsights'],
   newGstBill: ['Customers', {then: 'bill'}], gstReport: ['GstReports'], gstr: ['GstReports'], tally: ['GstReports'],
   customers: ['Customers'], khata: ['KhataDashboard'], addCustomer: ['CustomerForm'], statements: ['BulkStatements'],
-  stock: ['Stock'], deliveries: ['DeliveryStatus'], reorder: ['Reorder'], items: ['Items'], addItem: ['ItemForm'],
+  stock: ['Stock'], godownToVan: ['Stock'], deliveries: ['DeliveryStatus'], reorder: ['Reorder'], items: ['Items'], addItem: ['ItemForm'],
   income: ['QuickAdd', {type: 'income'}], expense: ['QuickAdd', {type: 'expense'}], cashCounter: ['CashCounter'],
   entries: ['TransactionHistory'], recurring: ['Recurring'], categorize: ['Categorize'],
   profitLoss: ['Reports'], dailySummary: ['DailySummary'], businessSummary: ['Business'],
@@ -83,7 +85,7 @@ test('each tile opens its own popup; each row closes it and opens exactly its sc
       opened.push(key);
     }
   }
-  expect(opened.sort()).toEqual(Object.keys(ROUTE).sort()); // all 29, each once
+  expect(opened.sort()).toEqual(Object.keys(ROUTE).sort()); // all 30, each once
 });
 
 test('the salesman (staff, add only) sees no Tally / CA Export, GSTR-1 / 3B, GST report, Beat Performance or Outstanding', () => {
