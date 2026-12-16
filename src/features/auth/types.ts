@@ -23,6 +23,8 @@ export interface Business {
    *  every member's phone builds payment QRs from them. */
   upiId?: string | null;
   upiPayeeName?: string | null;
+  /** W7: the phone notes where each shop visit is saved (owner's choice; off by default). */
+  recordVisitLocation?: boolean;
   /** The caller's role in this business (from /businesses/me). Absent for the
    *  local create response; defaults to owner (the creator). */
   role?: Role;

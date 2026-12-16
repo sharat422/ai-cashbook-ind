@@ -145,7 +145,8 @@ def test_month_end_count_shows_match_or_exact_difference(make_user, client):
         assert r.status_code == 200, r.text
     lines = {x["itemId"]: x for x in r.json()["lines"]}
     assert lines[rice] == {"itemId": rice, "system": "100.000", "counted": "98.500",
-                           "difference": "-1.500", "differencePct": "-1.50", "withinTolerance": True}
+                           "difference": "-1.500", "differencePct": "-1.50", "withinTolerance": True,
+                           "expired": []}  # W4: no expired batch to propose taking out
     assert (lines[oil]["difference"], lines[oil]["differencePct"], lines[oil]["withinTolerance"]) == (
         "-3.000", "-6.00", False)
     assert lines[soap]["withinTolerance"] is True and lines[soap]["differencePct"] is None

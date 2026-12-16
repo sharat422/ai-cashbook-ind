@@ -1,4 +1,21 @@
-import {apiRequest} from '@api/client';
+import {ApiError, apiRequest} from '@api/client';
+
+/** M1: the bill takes the retailer over their credit limit (params: the numbers). The owner may save anyway. */
+export const isOverLimit = (e: unknown): e is ApiError => e instanceof ApiError && e.code === 'over_credit_limit';
+
+/** M2: a line the bill takes more of than the godown or van holds (paid + free goods). */
+export interface ShortLine {
+  itemId: string;
+  name: string;
+  unit: string | null;
+  ordered: string;
+  available: string;
+  short: string;
+}
+/** The short lines of a bill the server refused for stock, else null. */
+export const shortLines = (e: unknown): ShortLine[] | null =>
+  e instanceof ApiError && e.code === 'stock_short_lines'
+    ? ((e.params as unknown as {lines?: ShortLine[]}).lines ?? null) : null;
 
 /** Exact strings from the server: money "12.50", quantity "2.000". */
 export type Money = string;
@@ -55,6 +72,20 @@ export interface BillInput {
   /** Sent from the offline queue: the server re-checks schemes against today. */
   queued?: boolean;
   lines: BillLineInput[];
+  /** M1: the owner saw "over the credit limit" and saves anyway (refused for staff). */
+  acknowledgeOverLimit?: boolean;
+  /** M2: bill what's in stock; the server books the shortfall as an order. */
+  billAvailable?: boolean;
+}
+
+/** M1: the retailer's credit limit against what they owe plus this bill. */
+export interface CreditPosition {
+  limit: Money;
+  outstanding: Money;
+  bill: Money;
+  /** Negative when over. */
+  remaining: Money;
+  overBy: Money;
 }
 
 export interface SchemeLine {
@@ -91,6 +122,8 @@ export interface BillPreview {
   subtotal: Money;
   discount: Money;
   total: Money;
+  /** M1: null when the retailer has no credit limit (older servers omit it). */
+  credit?: CreditPosition | null;
 }
 
 /** One row of the scheme log: applied, or not applied with the reason. */
@@ -132,11 +165,15 @@ export interface Bill {
   discount: Money;
   total: Money;
   ledgerEntryId: string | null;
+  /** M1: saved over the credit limit (by the owner) — by how much. */
+  overLimitBy?: Money | null;
   lines: {itemId: string; name: string; unit: string | null; quantity: Qty; rate: Money; amount: Money;
     /** The rate was typed on the bill, not the catalogue price. */
     rateChanged?: boolean;
     /** On the original, once that line was returned. */
-    returned?: boolean}[];
+    returned?: boolean;
+    /** How much of it has gone back so far (part returns, e.g. short at the door). */
+    returnedQty?: Qty}[];
   schemes: SchemeApplication[];
   /** cancelled | partly_returned (the original); a return points at what it reverses. */
   status?: 'cancelled' | 'partly_returned' | null;

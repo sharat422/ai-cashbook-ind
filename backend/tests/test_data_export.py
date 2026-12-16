@@ -88,14 +88,16 @@ def test_every_business_table_is_exported_or_deliberately_left_out(make_user, cl
     from app.database import Base
     never = {"statement_links": "token hashes", "payment_utrs": "UTR index hashes",
              "ai_decisions": "Ask AI log, deleted on request", "access_logs": None,
-             "businesses": "exported as 'business'", "feedback": "messages to the Bolcash team"}
+             "businesses": "exported as 'business'", "feedback": "messages to the Bolcash team",
+             "delivery_proofs": "signature / photo images, seen in the app"}
     exported = {"customers", "ledger_entries", "gst_invoice_numbers", "gst_rate_change_logs", "incomes",
-                "expenses", "recurring_expenses", "items", "stock_levels", "stock_moves", "schemes",
-                "scheme_items", "bills", "bill_lines", "bill_series", "scheme_applications", "beats", "beat_retailers", "vans", "scheme_claims", "reminder_rules", "reminder_events", "user_notifications",
+                "expenses", "recurring_expenses", "items", "stock_levels", "stock_batches", "stock_moves", "purchase_orders", "purchase_order_lines", "schemes",
+                "scheme_items", "bills", "bill_lines", "bill_series", "orders", "order_lines", "order_drafts", "deliveries", "driver_days", "scheme_applications", "beats", "beat_retailers", "vans", "scheme_claims", "reminder_rules", "reminder_events", "user_notifications",
                 "visits", "beat_assignments", "bank_imports", "bank_lines", "bank_matches", "cash_counts", "cash_deposits", "daily_closes", "payment_allocations", "credit_notes", "ca_test_results", "suppliers", "item_units", "stock_month_locks", "statement_events", "statement_schedules",
                 "import_logs", "business_members", "discarded_entries", "team_invites"}
     owned = {t.name for t in Base.metadata.sorted_tables if "business_id" in t.c or "customer_id" in t.c
-             or t.name in {"scheme_items", "bill_lines", "beat_retailers", "beat_assignments"}}
+             or t.name in {"scheme_items", "bill_lines", "order_lines", "purchase_order_lines", "beat_retailers",
+                           "beat_assignments"}}
     assert owned - exported - set(never) == set()
     # The records that prove a charge also get readable sheets (BL12), even when empty.
     readable = {"bills": "Bills", "bill_lines": "Bills", "scheme_applications": "Scheme log"}

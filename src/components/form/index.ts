@@ -4,5 +4,6 @@ export * from './AttachmentPicker';
 export * from './ChipSelect';
 export * from './DateField';
 export * from './FormField';
+export * from './MonthField';
 export * from './NotesInput';
 export * from './TextField';

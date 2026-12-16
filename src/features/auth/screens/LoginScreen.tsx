@@ -16,7 +16,8 @@ export function LoginScreen({
 }: AuthScreenProps<'Login'>): React.JSX.Element {
   const t = useT();
   const notice = useAuthStore(st => st.notice);
-  const [mobile, setMobile] = useState('');
+  // Logging in again (a new day, or the session ended): the number is already known.
+  const [mobile, setMobile] = useState(() => useAuthStore.getState().user?.mobile ?? '');
   const [error, setError] = useState<string | null>(null);
   const requestOtp = useRequestOtp();
 
@@ -63,6 +64,10 @@ export function LoginScreen({
       {notice === 'accessRevoked' ? (
         <Text testID="access-revoked" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {t('access.revokedNotice')}
+        </Text>
+      ) : notice === 'sessionExpired' || notice === 'newDay' ? (
+        <Text testID="session-expired" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {t(notice === 'newDay' ? 'auth.newDayNotice' : 'auth.sessionExpiredNotice')}
         </Text>
       ) : null}
       <Input

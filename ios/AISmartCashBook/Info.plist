@@ -69,6 +69,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Bolcash needs camera access to scan receipts and attach photos to your transactions.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>When your business has turned on visit location, Bolcash notes where you are once, at the moment you save a shop visit, so the owner can see the visit was at the shop. It is never tracked in the background.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Bolcash uses the microphone so you can speak a transaction in your language and we turn it into an entry.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -100,5 +102,25 @@
 			</array>
 		</dict>
 	</array>
+	<!-- I1: "Open in Bolcash" for a spreadsheet (WhatsApp, Files): it goes to the item import. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Spreadsheet</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.comma-separated-values-text</string>
+				<string>org.openxmlformats.spreadsheetml.sheet</string>
+				<string>com.microsoft.excel.xls</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
 </dict>
 </plist>

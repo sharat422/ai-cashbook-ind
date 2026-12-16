@@ -10,7 +10,7 @@ and real user data never mix (separate databases, separate `JWT_SECRET`).
 | URL | https://smart-cashbook-api.onrender.com | https://ai-cashbook-ind.onrender.com |
 | Database | `smart-cashbook-db-staging` | `smart-cashbook-db-prod` |
 | Region | Oregon (US) | Singapore (near India) |
-| `DEBUG` | `true` (login with OTP `123456`) | `false` (real auth — see PRODUCTION_SETUP.md §7) |
+| `DEBUG` | `true` (debug tools; login by SMS once `STARTMESSAGING_API_KEY` is set, else the code is in the service log) | `false` (login by SMS — see PRODUCTION_SETUP.md §7) |
 | Use for | USA testing, iterating | India final test + launch |
 
 ## Everyday workflow

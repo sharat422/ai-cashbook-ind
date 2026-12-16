@@ -5,6 +5,7 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {Customer} from '@features/customers/domain/entities';
 import type {LedgerEntry} from '@features/customers/domain/ledger';
 import type {ExpenseCategory} from '@features/expense/domain/entities';
+import type {PickedFile} from '@features/import/import.remote';
 import type {Item} from '@features/items/domain/entities';
 import type {EntryDetail} from '@features/transactions/domain/entities';
 import type {RecurringExpense} from '@features/recurring/domain/entities';
@@ -60,6 +61,10 @@ export type AppStackParamList = {
   CashCounter: undefined;
   Items: undefined;
   ItemForm: {item?: Item} | undefined;
+  /** I1: `file` when a spreadsheet was opened with Bolcash (WhatsApp, Files). */
+  ItemImport: {file?: PickedFile} | undefined;
+  /** I2: photos of a printed price list → a draft → the I1 import. */
+  PriceListScan: undefined;
   Recurring: undefined;
   RecurringForm: {recurring?: RecurringExpense} | undefined;
   Team: undefined;
@@ -75,7 +80,20 @@ export type AppStackParamList = {
   StockCount: undefined;
   StockHistory: {itemId?: string; name?: string};
   VanStock: undefined;
-  Bill: {customer: {id: string; fullName: string}; beatId?: string};
+  /** book: book an order for the godown's queue instead of billing now (W1). */
+  Bill: {customer: {id: string; fullName: string}; beatId?: string; book?: boolean;
+    /** W6: booking the lines a person built from this WhatsApp draft. */
+    draftId?: string};
+  OrderQueue: undefined;
+  /** W2: a driver's day (theirs, or the owner opening one); DeliveryStatus: the owner's day by beat. */
+  DriverDay: {userId?: string; date?: string} | undefined;
+  DeliveryStatus: undefined;
+  /** W3: beat adherence, productive calls and strike rate by salesman, this week vs last. */
+  BeatAdherence: undefined;
+  /** W5: reorder suggestions and purchase orders. */
+  Reorder: undefined;
+  /** W6: WhatsApp orders pasted in, triaged into W1 orders. */
+  EveningOrders: undefined;
   BillDetail: {billId: string};
   Schemes: undefined;
   BulkStatements: undefined;
@@ -102,8 +120,10 @@ export type AppStackParamList = {
   Notifications: undefined;
   KhataDashboard: undefined;
   KhataInsights: undefined;
-  Customers: {search?: string} | undefined;
-  CustomerProfile: {customer: Customer};
+  /** then: pick a customer for a new bill, or to collect a payment (dashboard's Today's Work). */
+  Customers: {search?: string; then?: 'bill' | 'collect'} | undefined;
+  /** collect: open with Receive payment showing. */
+  CustomerProfile: {customer: Customer; collect?: boolean};
   CustomerForm: {customer?: Customer} | undefined;
   /** beatId: recorded from a beat day-list, for that beat's daily close. */
   AddCredit: {customer: Customer; beatId?: string};

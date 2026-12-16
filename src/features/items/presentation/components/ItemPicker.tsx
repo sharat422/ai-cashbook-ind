@@ -6,6 +6,7 @@ import {TextField} from '@components/form';
 import {Text} from '@components/ui';
 import {itemRemote} from '@features/items/data/item.remote';
 import type {Item} from '@features/items/domain/entities';
+import {ordersRemote} from '@features/orders/data/orders.remote';
 import {useT} from '@/i18n';
 import {useDebouncedValue} from '@/shared/hooks/useDebouncedValue';
 
@@ -16,21 +17,25 @@ export const ITEM_PAGE = 50;
  * (name in any script, or HSN) as you type, and the list loads 50 more as you
  * scroll. The whole catalogue is never loaded onto the phone.
  */
-export function ItemPicker({label, placeholder, excludeIds = [], onPick, testID = 'item-picker'}: {
+export function ItemPicker({label, placeholder, excludeIds = [], onPick, testID = 'item-picker', source = 'catalogue'}: {
   label: string;
   placeholder: string;
   /** Already chosen: left out of the list. */
   excludeIds?: string[];
   onPick: (item: Item) => void;
   testID?: string;
+  /** 'orders': what a salesman can book (no purchase price), for staff who can't see the catalogue. */
+  source?: 'catalogue' | 'orders';
 }): React.JSX.Element {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const search = useDebouncedValue(q).trim();
   const pages = useInfiniteQuery({
-    queryKey: ['items', 'picker', search],
-    queryFn: ({pageParam}) => itemRemote.list(search, {limit: ITEM_PAGE, offset: pageParam, type: 'product'}),
+    queryKey: ['items', 'picker', source, search],
+    queryFn: ({pageParam}) => source === 'orders'
+      ? ordersRemote.items(search, {limit: ITEM_PAGE, offset: pageParam})
+      : itemRemote.list(search, {limit: ITEM_PAGE, offset: pageParam, type: 'product'}),
     initialPageParam: 0,
     getNextPageParam: last => (last.nextCursor ? Number(last.nextCursor) : undefined),
     enabled: open,

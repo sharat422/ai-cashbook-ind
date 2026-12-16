@@ -34,6 +34,7 @@ export function ItemFormScreen({
   ];
 
   const [name, setName] = useState(editing?.name ?? '');
+  const [code, setCode] = useState(editing?.code ?? '');
   const [type, setType] = useState<ItemType>(editing?.type ?? 'product');
   const [salePrice, setSalePrice] = useState<number>(
     editing?.salePrice ?? NaN,
@@ -45,6 +46,7 @@ export function ItemFormScreen({
   const [hsnSac, setHsnSac] = useState(editing?.hsnSac ?? '');
   const [gstRate, setGstRate] = useState<number>(editing?.gstRate ?? 0);
   const [trackStock, setTrackStock] = useState(editing?.trackStock ?? false);
+  const [perishable, setPerishable] = useState(editing?.perishable ?? false);
   const [stockQty, setStockQty] = useState(''); // opening stock, create only
   const [threshold, setThreshold] = useState(
     editing?.lowStockThreshold == null ? '' : String(editing.lowStockThreshold),
@@ -71,6 +73,7 @@ export function ItemFormScreen({
     }
     const draft: ItemDraft = {
       name: name.trim(),
+      code: code.trim() || null,
       type,
       salePrice,
       purchasePrice: Number.isNaN(purchasePrice) ? 0 : purchasePrice,
@@ -80,6 +83,7 @@ export function ItemFormScreen({
       trackStock,
       stockQty: trackStock && !editing ? Number(stockQty) || 0 : 0,
       lowStockThreshold: trackStock && threshold.trim() ? Number(threshold) : null,
+      perishable: trackStock && perishable,
     };
 
     const onSuccess = () => navigation.goBack();
@@ -135,6 +139,11 @@ export function ItemFormScreen({
               }}
               maxLength={120}
             />
+          </FormField>
+
+          <FormField label={t('items.code')} hint={t('items.codeHint')}>
+            <TextField value={code} onChangeText={setCode} autoCapitalize="characters" maxLength={40}
+              testID="item-code" />
           </FormField>
 
           <FormField label={t('items.type')}>
@@ -212,6 +221,11 @@ export function ItemFormScreen({
           {editing?.trackStock && type === 'product' ? (
             <ItemStockCard itemId={editing.id}
               onHistory={() => navigation.navigate('StockHistory', {itemId: editing.id, name: editing.name})} />
+          ) : null}
+          {trackStock ? (
+            <FormField label={t('items.perishable')} hint={t('items.perishableHint')}>
+              <SegmentedControl value={perishable} options={STOCK_OPTIONS} onChange={setPerishable} />
+            </FormField>
           ) : null}
           {trackStock ? (
             <FormField label={t('items.lowStockThreshold')} hint={t('items.lowStockHint')}>

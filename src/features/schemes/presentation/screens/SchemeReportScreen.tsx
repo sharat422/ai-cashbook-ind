@@ -1,6 +1,6 @@
 import {useQueryClient} from '@tanstack/react-query';
 import React, {useState} from 'react';
-import {Alert, Pressable, RefreshControl, ScrollView, View} from 'react-native';
+import {Alert, RefreshControl, ScrollView, View} from 'react-native';
 
 import {FilterChip} from '@components/filters';
 import {Button, EmptyState, ErrorState, Screen, Skeleton, Text} from '@components/ui';
@@ -12,17 +12,13 @@ import {SCHEMES_KEY, useSchemeLog, useSchemeReport} from '@features/schemes/pres
 import {formatQty} from '@features/stock/domain/qty';
 import {useT} from '@/i18n';
 import type {AppScreenProps} from '@navigation/types';
-import {formatDisplayDate, nowIST} from '@utils/date';
+import {MonthField, thisMonthIST} from '@components/form';
+import {formatDisplayDate} from '@utils/date';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 function monthRange(ym: string): {from: string; to: string} {
   const [y, m] = ym.split('-').map(Number);
   return {from: `${ym}-01`, to: `${ym}-${pad(new Date(y, m, 0).getDate())}`};
-}
-function shiftMonth(ym: string, by: number): string {
-  const [y, m] = ym.split('-').map(Number);
-  const d = new Date(y, m - 1 + by, 1);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 
 /**
@@ -35,8 +31,7 @@ export function SchemeReportScreen({navigation, route}: AppScreenProps<'SchemeRe
   const {customerId, customerName} = route.params ?? {};
   const {can} = usePermissions();
   const canReport = can(PERMISSIONS.REPORTS_VIEW);
-  const now = nowIST(); // India's today, whatever the phone's time zone
-  const [month, setMonth] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}`);
+  const [month, setMonth] = useState(thisMonthIST);
   const [tab, setTab] = useState<'summary' | 'log'>(customerId || !canReport ? 'log' : 'summary');
   const {from, to} = monthRange(month);
   const report = useSchemeReport(from, to);
@@ -78,15 +73,7 @@ export function SchemeReportScreen({navigation, route}: AppScreenProps<'SchemeRe
         contentContainerStyle={{paddingVertical: 24, paddingBottom: 40}}
         refreshControl={<RefreshControl refreshing={active.isRefetching} onRefresh={() => active.refetch()} />}>
         <Text variant="title">{customerName ? t('schemes.logFor', {name: customerName}) : t('schemes.report')}</Text>
-        <View className="mt-4 flex-row items-center justify-between rounded-2xl bg-white p-3">
-          <Pressable accessibilityLabel={t('gst.prevMonth')} onPress={() => setMonth(shiftMonth(month, -1))} className="px-3 py-1">
-            <Text className="text-lg font-bold text-primary">‹</Text>
-          </Pressable>
-          <Text className="text-base font-semibold text-slate-900">{month}</Text>
-          <Pressable accessibilityLabel={t('gst.nextMonth')} onPress={() => setMonth(shiftMonth(month, 1))} className="px-3 py-1">
-            <Text className="text-lg font-bold text-primary">›</Text>
-          </Pressable>
-        </View>
+        <MonthField className="mt-4" value={month} onChange={setMonth} />
         {!customerId && canReport ? (
           <View className="mt-3 flex-row" style={{gap: 8}}>
             <FilterChip label={t('schemes.summaryTab')} selected={tab === 'summary'} onPress={() => setTab('summary')} />

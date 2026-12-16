@@ -96,7 +96,6 @@ jobs:
           DATABASE_URL: sqlite:///./ci-cashbook.db
           JWT_SECRET: ci-only-not-for-production
           DEBUG: 'true'
-          MASTER_OTP: '123456'
         run: python -m pytest -q
 
   backend-postgres:
@@ -127,7 +126,6 @@ jobs:
       DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/cashbook_test
       JWT_SECRET: ci-only-not-for-production
       DEBUG: 'true'
-      MASTER_OTP: '123456'
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

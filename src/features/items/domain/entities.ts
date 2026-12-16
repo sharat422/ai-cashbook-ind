@@ -22,6 +22,8 @@ export type ItemType = 'product' | 'service';
 
 export interface ItemDraft {
   name: string;
+  /** I1: the business's own item code (optional, one per item); imports match on it. */
+  code?: string | null;
   type: ItemType;
   /** Selling price per unit (before tax). */
   salePrice: number;
@@ -37,6 +39,8 @@ export interface ItemDraft {
   stockQty: number;
   /** Low-stock alert below this total; null = no alert. */
   lowStockThreshold?: number | null;
+  /** W4: a purchase needs an expiry date (dairy, bread…). */
+  perishable?: boolean;
 }
 
 export interface Item extends ItemDraft {

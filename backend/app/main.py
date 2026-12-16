@@ -54,6 +54,10 @@ from .routers import (
     restore,
     team,
     transactions,
+    orders,
+    deliveries,
+    purchase_orders,
+    order_drafts,
 )
 from .deps import write_audit
 from .storage import UPLOAD_DIR
@@ -176,6 +180,10 @@ for module in (
     sync_queue,
     reminders,
     alerts,
+    orders,
+    deliveries,
+    purchase_orders,
+    order_drafts,
 ):
     app.include_router(module.router, prefix=API_PREFIX)
 # Retailer statement links (/s/<token>): opened in a browser without the app.

@@ -13,13 +13,16 @@ from ..ai import (
     parse_expense,
     parse_transaction,
     prepare_receipt_image,
+    price_list_page,
+    scan_price_list,
     scan_receipt,
     transcribe_audio,
 )
 from ..config import settings
 from ..database import get_db
 from ..deps import require, require_ai_consent
-from ..rbac import ENTRY_CREATE
+from ..errors import AppError
+from ..rbac import ENTRY_CREATE, SETTINGS_MANAGE
 from ..models import AiDecision, Business
 
 log = logging.getLogger("cashbook.ai")
@@ -250,5 +253,39 @@ def scan(
         output_json=json.dumps(result),
         confidence=None,
     ))
+    db.commit()
+    return result
+
+
+MAX_PRICE_LIST_PAGES = 10
+MAX_PRICE_LIST_BYTES = 20 * 1024 * 1024  # a request to the vision model is capped at 32 MB
+
+
+@router.post("/items/price-list/scan")
+def scan_price_list_pages(
+    pages: list[UploadFile] = File(...),
+    business: Business = Depends(require(SETTINGS_MANAGE)),
+    _ai: None = Depends(require_ai_consent),
+    db: Session = Depends(get_db),
+) -> dict:
+    """I2: photos of a printed price list (or a PDF), all pages read in one go
+    into ONE draft of item rows with a confidence each. Nothing is saved: the
+    owner checks the draft on the phone and it goes in through the I1 import."""
+    if not 1 <= len(pages) <= MAX_PRICE_LIST_PAGES:
+        raise AppError(422, "price_list_pages", f"Add 1 to {MAX_PRICE_LIST_PAGES} pages.",
+                       max=MAX_PRICE_LIST_PAGES)
+    content, total = [], 0
+    for page in pages:
+        raw = page.file.read()
+        if not raw:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "A page was empty. Please retake it.")
+        total += len(raw)
+        if total > MAX_PRICE_LIST_BYTES:
+            raise HTTPException(413, "The pages are larger than 20 MB together. Send fewer or smaller pages.")
+        content.append(price_list_page(raw, page.content_type))
+    result = scan_price_list(content)
+    db.add(AiDecision(business_id=business.id, kind="price_list_scan",
+                      input_text=", ".join(p.filename or "page" for p in pages)[:500],
+                      output_json=json.dumps(result), confidence=None))
     db.commit()
     return result

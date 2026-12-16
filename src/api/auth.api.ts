@@ -15,13 +15,10 @@ import type {Business} from '@features/auth/types';
 //   POST /api/v1/auth/otp/verify   { verificationId, mobile, otp } -> { token, user }
 //   POST /api/v1/businesses        CreateBusinessInput   -> Business   (Bearer token)
 //
-// In the backend's DEBUG mode the master OTP `123456` is always accepted, so
-// you can log in without an SMS provider. The real per-request OTP is also
-// printed to the backend log.
+// The code comes by SMS (StartMessaging); it is never sent to or shown in the
+// app. There is no master OTP. On a local server with DEBUG and no SMS key, the
+// code is written to the server's log.
 // ---------------------------------------------------------------------------
-
-/** Dev hint shown on the OTP screen; matches the backend's debug master OTP. */
-export const MOCK_OTP = '123456';
 
 export function requestOtp(
   input: RequestOtpInput,

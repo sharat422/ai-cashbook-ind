@@ -105,3 +105,11 @@ jest.mock('@features/auth/utils/languagePreference', () => ({
   ...jest.requireActual('@features/auth/utils/languagePreference'),
   DEFAULT_APP_LANGUAGE: 'en',
 }));
+
+// W7 visit location: a fixed reading (tests that need a refusal override it).
+jest.mock('@react-native-community/geolocation', () => ({
+  __esModule: true,
+  default: {
+    getCurrentPosition: jest.fn(ok => ok({coords: {latitude: 17.38527, longitude: 78.4867, accuracy: 10}, timestamp: 0})),
+  },
+}));

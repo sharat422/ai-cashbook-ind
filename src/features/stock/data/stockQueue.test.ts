@@ -35,6 +35,10 @@ const mockCreateBill = jest.fn();
 jest.mock('@features/schemes/data/schemes.remote', () => ({
   schemesRemote: {createBill: (...a: unknown[]) => mockCreateBill(...a)},
 }));
+const mockBookOrder = jest.fn();
+jest.mock('@features/orders/data/orders.remote', () => ({
+  ordersRemote: {book: (...a: unknown[]) => mockBookOrder(...a)},
+}));
 
 import {queueStock, queuedBillsFor, resolveStockConflict, saveStock, syncPendingStock, useStockQueue} from './stockQueue';
 import {saveCount} from '@features/stock/presentation/hooks';
@@ -49,6 +53,7 @@ beforeEach(() => {
   mockRecord.mockReset();
   mockCount.mockReset();
   mockCreateBill.mockReset();
+  mockBookOrder.mockReset();
   mockOnline = false;
   mockVanQty = '10.000';
 });
@@ -149,4 +154,35 @@ test('a queued bill whose stock was sold, or whose scheme ended, goes to the con
   mockCreateBill.mockRejectedValueOnce(new ApiError(422, 'Only 1 pcs of Soap in this van.'));
   await resolveStockConflict('short', 'retry');  // still short: back as a conflict, nothing saved
   expect(useStockQueue.getState().conflicts).toHaveLength(2);
+});
+
+// --- W1: an order booked on the beat with no signal ---------------------------
+
+const order = (clientId: string) => ({
+  op: 'order' as const, itemName: 'Gupta Stores',
+  input: {clientId, customerId: 'gupta', beatId: 'north', orderedAt: '2026-12-04T18:30:00.000Z',
+    lines: [{itemId: 'soap', quantity: '10'}]},
+});
+
+test('an order booked offline reaches the queue once, with the time it was booked', async () => {
+  queueStock(order('o1'));
+  mockOnline = true;
+  mockBookOrder.mockResolvedValue({id: 'srv-o1'});
+  expect(await syncPendingStock()).toBe(1);
+  expect(mockBookOrder).toHaveBeenCalledWith(expect.objectContaining({
+    clientId: 'o1', orderedAt: '2026-12-04T18:30:00.000Z', lines: [{itemId: 'soap', quantity: '10'}]}));
+  expect(mockCreateBill).not.toHaveBeenCalled(); // an order, not a bill: no stock, no credit
+  expect(await syncPendingStock()).toBe(0);
+  expect(mockBookOrder).toHaveBeenCalledTimes(1);
+});
+
+test('a queued order the server refuses waits for the owner, with the reason', async () => {
+  queueStock(order('gone'));
+  mockOnline = true;
+  mockBookOrder.mockRejectedValueOnce(new ApiError(422, "This customer isn't on that beat."));
+  await syncPendingStock();
+  const {pending, conflicts} = useStockQueue.getState();
+  expect(pending).toEqual([]);
+  expect(conflicts.map(c => [c.entry.op, c.entry.input.clientId, c.reason])).toEqual([
+    ['order', 'gone', "This customer isn't on that beat."]]);
 });

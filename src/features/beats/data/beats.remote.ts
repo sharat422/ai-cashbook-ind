@@ -1,4 +1,5 @@
 import {ApiError, apiRequest} from '@api/client';
+import type {LocationMissing, VisitLocation} from './visitLocation';
 
 /** IM3: the save was refused because the beat was saved on another phone first. */
 export const isBeatChanged = (e: unknown): boolean => e instanceof ApiError && e.code === 'beat_changed';
@@ -63,6 +64,8 @@ export interface BeatRetailer {
   /** Still to be paid (today's or overdue ones are "Promises due"). */
   promise?: OpenPromise | null; // older servers don't send it
   todayVisit: Visit | null;
+  /** W7: the shop's location is saved (the coordinates never come back). */
+  shopLocationSaved?: boolean; // absent on an older cached copy
 }
 
 /** A staff member on a beat today or from a later date; exactly one is the primary. */
@@ -86,6 +89,20 @@ export interface Beat {
   weekdays: number[];
   assignedUserId: string | null;
   retailers: BeatRetailer[];
+  /** W3: today so far, counted by the server (absent on an older cached copy). */
+  progress?: BeatProgress;
+  /** W7: the business records where each visit is saved (owner's setting). */
+  recordLocation?: boolean; // absent on an older cached copy
+}
+
+/** Visited ÷ planned (adherence), ordered ÷ visited (productive), ordered ÷ planned (strike): "64" = 64%. */
+export interface BeatProgress {
+  planned: number;
+  visited: number;
+  ordered: number;
+  adherence: string;
+  productive: string;
+  strike: string;
 }
 
 /** A past visit, with names, for the visit history screen. */
@@ -123,6 +140,9 @@ export interface VisitInput {
   promiseAmount?: number;
   /** When it happened (ISO). Sent so an offline visit keeps its real time. */
   visitedAt: string;
+  /** W7, only when the business records visit location: the reading, or why there isn't one. */
+  location?: VisitLocation;
+  locationMissing?: LocationMissing;
 }
 
 interface VisitDto {
@@ -144,6 +164,8 @@ interface BeatDto {
   version?: number;
   weekdays: number[];
   assigned_user_id: string | null;
+  progress?: BeatProgress;
+  record_location?: boolean;
   assignments?: Array<{
     user_id: string; role: 'primary' | 'secondary'; name: string | null; mobile: string | null;
     valid_from: string; valid_to: string | null;
@@ -159,6 +181,7 @@ interface BeatDto {
     last_promise_date: string | null;
     promise?: OpenPromise | null;
     today_visit: VisitDto | null;
+    shop_location_saved?: boolean;
   }>;
 }
 
@@ -183,6 +206,8 @@ const toBeat = (d: BeatDto): Beat => ({
   name: d.name,
   weekdays: d.weekdays,
   assignedUserId: d.assigned_user_id,
+  progress: d.progress,
+  recordLocation: d.record_location ?? false,
   retailers: d.retailers.map(r => ({
     customerId: r.customer_id,
     fullName: r.full_name,
@@ -194,6 +219,7 @@ const toBeat = (d: BeatDto): Beat => ({
     lastPromiseDate: r.last_promise_date,
     promise: r.promise ?? null,
     todayVisit: r.today_visit ? toVisit(r.today_visit) : null,
+    shopLocationSaved: r.shop_location_saved ?? false,
   })),
 });
 
@@ -261,6 +287,10 @@ export const beatsRemote = {
   },
   async recordVisit(input: VisitInput): Promise<Visit> {
     return toVisit(await apiRequest<VisitDto>('/visits', {method: 'POST', body: input}));
+  },
+  /** W7: "Save shop location here", standing in the shop (staff once; the owner can change it). */
+  async saveShopLocation(customerId: string, location: VisitLocation): Promise<void> {
+    await apiRequest(`/customers/${encodeURIComponent(customerId)}/shop-location`, {method: 'POST', body: location});
   },
   /** One beat's khata entries, newest first (staff: their own beats only, else 403). */
   async ledger(beatId: string): Promise<BeatLedgerEntry[]> {

@@ -7,6 +7,8 @@ export interface StockItem {
   id: string;
   name: string;
   unit: string | null;
+  /** W4: a purchase needs an expiry date. */
+  perishable?: boolean;
   purchasePrice: number;
   salePrice: number;
   lowStockThreshold: Qty | null;
@@ -58,10 +60,13 @@ export interface StockMove {
   itemId: string;
   location: Location;
   vanUserId: string | null;
-  kind: 'opening' | 'purchase' | 'sale' | 'transfer' | 'count';
+  /** expired / damaged (W4): stock taken out of what can be sold. */
+  kind: 'opening' | 'purchase' | 'sale' | 'transfer' | 'count' | 'expired' | 'damaged';
   quantity: Qty;
   date: string;
   groupId: string | null;
+  /** W4: the batches it moved (soonest expiry first when stock left). */
+  batches?: {batch: string; expiry: string | null; qty: Qty}[];
   counted: Qty | null;
   note: string | null;
   /** As entered, when not in the base unit ("10 box" for 240 pcs). */
@@ -85,6 +90,37 @@ export interface CountLineResult {
   difference: Qty;
   differencePct: string | null;
   withinTolerance: boolean;
+  /** W4: batches past their expiry here — the count proposes taking them out. */
+  expired?: {batch: string; expiry: string; qty: Qty}[];
+}
+
+/** W4: a batch expiring within 30 days (or already expired), at one place. */
+export interface ExpiryRow {
+  itemId: string;
+  name: string;
+  unit: string | null;
+  batch: string;
+  expiry: string;
+  location: Location;
+  vanUserId: string | null;
+  qty: Qty;
+  /** At the latest purchase price. */
+  value: string;
+  expired: boolean;
+  daysLeft: number;
+}
+
+export interface SegregateInput {
+  clientId: string;
+  itemId: string;
+  quantity: string;
+  location: Location;
+  vanUserId?: string;
+  /** Which batch (with its expiry); neither: stock with no batch. */
+  batch?: string;
+  expiry?: string;
+  reason: 'expired' | 'damaged';
+  date: string;
 }
 
 export interface CountResult {
@@ -115,6 +151,11 @@ export interface MoveInput {
   supplierGstin?: string;
   gstRate?: string;
   gstAmount?: string;
+  /** W4, purchases: the batch and its expiry (required for a perishable item). */
+  batch?: string;
+  expiry?: string;
+  /** W5, purchases: received against this purchase order (its supplier; counted off what's to come). */
+  purchaseOrderId?: string;
 }
 
 /** godown → van (the default), van → godown or van → van. */
@@ -183,4 +224,8 @@ export const stockRemote = {
   count: (input: CountInput) => apiRequest<CountResult>('/stock/counts', {method: 'POST', body: input}),
   /** Undo an entry with a reversal (never an edit). */
   reverse: (moveId: string) => apiRequest<StockMove[]>(`/stock/moves/${moveId}/reverse`, {method: 'POST'}),
+  /** W4: batches expiring within 30 days, soonest first. */
+  expiry: () => apiRequest<ExpiryRow[]>('/stock/expiry', {method: 'GET'}),
+  /** W4: expired or damaged stock out of what can be sold (its own move, never an edit). */
+  segregate: (input: SegregateInput) => apiRequest<StockMove[]>('/stock/segregate', {method: 'POST', body: input}),
 };

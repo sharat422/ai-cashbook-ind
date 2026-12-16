@@ -1,9 +1,11 @@
-import {NavigationContainer} from '@react-navigation/native';
+import {NavigationContainer, NavigationIndependentTree} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
+import {AppState, StyleSheet, View} from 'react-native';
 
 import {APP_CONFIG} from '@config/constants';
 import {useSyncBusiness} from '@features/auth/hooks';
 import {useInviteDeepLink} from '@features/team/presentation/useInviteDeepLink';
+import {useSharedFile} from '@features/items/presentation/useSharedFile';
 import {BusinessPickerScreen} from '@features/auth/screens/BusinessPickerScreen';
 import {SplashScreen} from '@features/auth/screens/SplashScreen';
 import {WelcomeScreen} from '@features/onboarding/presentation/screens/WelcomeScreen';
@@ -14,6 +16,7 @@ import {useAuthStatus, useAuthStore, useIsHydrated} from '@store/auth.store';
 import {useSessionDataReset} from '@store/sessionReset';
 import {AppNavigator} from './AppNavigator';
 import {AuthNavigator} from './AuthNavigator';
+import {navigationRef} from './navigationRef';
 import {OnboardingNavigator} from './OnboardingNavigator';
 
 /**
@@ -27,6 +30,8 @@ import {OnboardingNavigator} from './OnboardingNavigator';
  */
 export function RootNavigator(): React.JSX.Element {
   useInviteDeepLink(); // AC2: bolcash://invite/<token> from an email invite
+  const [navReady, setNavReady] = useState(false);
+  useSharedFile(navReady); // I1: a spreadsheet opened with Bolcash goes to the item import
   const hydrated = useIsHydrated();
   const status = useAuthStatus();
   const onboardingHydrated = useOnboardingStore(s => s.hydrated);
@@ -39,6 +44,14 @@ export function RootNavigator(): React.JSX.Element {
     businessId ? s.decided[businessId] : 'skipped',
   );
   const [minTimeElapsed, setMinTimeElapsed] = useState(false);
+
+  // Prompt 2: back in the app on another India day (open across midnight) → OTP login.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'active') useAuthStore.getState().checkDay();
+    });
+    return () => sub.remove();
+  }, []);
 
   // Reconcile the business for a returning user (token but no cached business).
   useSyncBusiness();
@@ -59,8 +72,13 @@ export function RootNavigator(): React.JSX.Element {
     return <SplashScreen />;
   }
 
+  // Signed out but the business is still on the phone (a new day, or the server
+  // ended the session): the app stays where it was, under the OTP login, so an
+  // open form is still there after it. Log out and removed access clear the business.
+  const reauth = status === 'unauthenticated' && businessId !== null;
+
   // First-time, signed-out users see the welcome carousel once, before Login.
-  if (status === 'unauthenticated' && !seenOnboarding) {
+  if (status === 'unauthenticated' && !reauth && !seenOnboarding) {
     return <WelcomeScreen onDone={markOnboardingSeen} />;
   }
 
@@ -81,14 +99,25 @@ export function RootNavigator(): React.JSX.Element {
   }
 
   return (
-    <NavigationContainer>
-      {status === 'unauthenticated' ? (
-        <AuthNavigator />
-      ) : status === 'pending-business' ? (
-        <OnboardingNavigator />
-      ) : (
-        <AppNavigator />
-      )}
-    </NavigationContainer>
+    <>
+      <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
+        {status === 'unauthenticated' && !reauth ? (
+          <AuthNavigator />
+        ) : status === 'pending-business' ? (
+          <OnboardingNavigator />
+        ) : (
+          <AppNavigator />
+        )}
+      </NavigationContainer>
+      {reauth ? (
+        <View testID="reauth" style={StyleSheet.absoluteFill}>
+          <NavigationIndependentTree>
+            <NavigationContainer>
+              <AuthNavigator />
+            </NavigationContainer>
+          </NavigationIndependentTree>
+        </View>
+      ) : null}
+    </>
   );
 }

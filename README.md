@@ -66,10 +66,12 @@ while `components/ui` and `store` stay shared. Path aliases (`@components`,
 
 ## Mock backend
 
-`src/api/auth.api.ts` simulates the backend so the flow runs end-to-end with no
-server. **Use OTP `123456`** to pass verification. Each function has a comment
-showing the equivalent real `apiRequest(...)` call — swap them in to integrate a
-live API; the rest of the app is unchanged.
+The app talks to the FastAPI backend (`src/api/auth.api.ts`). Login codes come by
+SMS through the server, in production only (`APP_ENV=production`,
+`SMS_PROVIDER=startmessaging`). On staging and a local backend `SMS_PROVIDER=mock`:
+no SMS, the code is in the server log, and `MASTER_OTP` (123456) also logs in; a
+real SMS is refused there. In production `MASTER_OTP` is just a wrong code. See
+PRODUCTION_SETUP.md §7.
 
 ## Getting it running
 

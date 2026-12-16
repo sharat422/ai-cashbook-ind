@@ -60,3 +60,15 @@ test('validation errors are shown, not queued', async () => {
   await expect(saveVisit(visit)).rejects.toThrow('Unknown visit outcome.');
   expect(useVisitQueue.getState().pending).toEqual([]);
 });
+
+test('W7: an offline visit keeps the reading taken at the shop (or why there was none) until it syncs', async () => {
+  const at = {lat: 17.38527, lng: 78.4867, accuracy: 10, capturedAt: '2026-11-04T10:00:00.000Z'};
+  (connectivity.isOnline as jest.Mock).mockResolvedValue(false);
+  await saveVisit({...visit, location: at});
+  await saveVisit({...visit, clientId: 'visit-2', locationMissing: 'denied'});
+  (connectivity.isOnline as jest.Mock).mockResolvedValue(true);
+  record.mockResolvedValue({id: 'server'});
+  expect(await syncPendingVisits()).toBe(2);
+  expect(record.mock.calls[0][0]).toMatchObject({clientId: 'visit-1', location: at});
+  expect(record.mock.calls[1][0]).toMatchObject({clientId: 'visit-2', locationMissing: 'denied'});
+});

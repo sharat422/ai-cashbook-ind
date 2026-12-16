@@ -3,7 +3,6 @@ import {Alert, Pressable, View} from 'react-native';
 
 import {Button, OtpInput, Text} from '@components/ui';
 import {AuthShell} from '@features/auth/components/AuthShell';
-import {MOCK_OTP} from '@api/auth.api';
 import {APP_CONFIG} from '@config/constants';
 import {useRequestOtp, useVerifyOtp} from '@features/auth/hooks';
 import {useT} from '@/i18n';
@@ -113,9 +112,6 @@ export function OtpScreen({
       {error ? (
         <Text className="mt-2 text-xs text-danger">{error}</Text>
       ) : null}
-      <Text variant="caption" className="mt-3 text-center">
-        {t('auth.otp.demo', {otp: MOCK_OTP})}
-      </Text>
 
       <Button
         title={t('auth.otp.verify')}

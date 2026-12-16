@@ -8,6 +8,7 @@ import type {
 export interface ItemDto {
   id: string;
   name: string;
+  code?: string | null;
   type: string;
   sale_price: number;
   purchase_price: number;
@@ -17,6 +18,7 @@ export interface ItemDto {
   track_stock: boolean;
   stock_qty: number;
   low_stock_threshold?: number | null;
+  perishable?: boolean;
   created_at: string;
 }
 
@@ -30,6 +32,7 @@ export function toItem(dto: ItemDto): Item {
   return {
     id: dto.id,
     name: dto.name,
+    code: dto.code ?? null,
     type: (dto.type as ItemType) ?? 'product',
     salePrice: Number(dto.sale_price ?? 0),
     purchasePrice: Number(dto.purchase_price ?? 0),
@@ -39,6 +42,7 @@ export function toItem(dto: ItemDto): Item {
     trackStock: !!dto.track_stock,
     stockQty: Number(dto.stock_qty ?? 0),
     lowStockThreshold: dto.low_stock_threshold ?? null,
+    perishable: !!dto.perishable,
     createdAt: dto.created_at,
   };
 }
@@ -54,6 +58,7 @@ export function toItemPage(dto: ItemPageDto): ItemPage {
 export function fromItemDraft(draft: ItemDraft): Record<string, unknown> {
   return {
     name: draft.name,
+    code: draft.code?.trim() || null,
     type: draft.type,
     sale_price: draft.salePrice,
     purchase_price: draft.purchasePrice,
@@ -63,5 +68,6 @@ export function fromItemDraft(draft: ItemDraft): Record<string, unknown> {
     track_stock: draft.trackStock,
     stock_qty: draft.stockQty,
     low_stock_threshold: draft.lowStockThreshold ?? null,
+    perishable: !!draft.perishable,
   };
 }

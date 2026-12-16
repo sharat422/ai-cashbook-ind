@@ -12,15 +12,9 @@ import {useAuthStore} from '@store/auth.store';
 import {todayIST} from '@utils/date';
 
 /**
- * BLOCKED: the founder has not yet given the approved free-export wording.
- * Until then the screen shows plain-language draft text under a "Draft"
- * banner, and it is not linked or presented as a Terms / legal page. When
- * the approved text arrives: replace the `yourData.draft.*` strings in
- * en.json, run the translation tool, and set this to true.
+ * The free-export promise (wording approved by the founder, December 2026; the keys keep their
+ * old `draft` name), always shown in Telugu and English (plus the user's own language).
  */
-export const FREE_EXPORT_WORDING_APPROVED = false;
-
-/** The promise, always shown in Telugu and English (plus the user's own language). */
 const PROMISE: TKey[] = ['yourData.draft.what', 'yourData.draft.formats', 'yourData.draft.keep'];
 
 type Kind = 'excel' | 'pdf' | 'backup';
@@ -61,13 +55,6 @@ export function YourDataScreen(): React.JSX.Element {
     <Screen>
       <View className="py-6">
         <Text variant="title">{t('yourData.title')}</Text>
-
-        {FREE_EXPORT_WORDING_APPROVED ? null : (
-          <View testID="draft-banner" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3">
-            <Text className="text-sm font-bold text-amber-800">{t('yourData.draftBadge')}</Text>
-            <Text className="mt-1 text-xs text-amber-800">{t('yourData.draftNote')}</Text>
-          </View>
-        )}
 
         {languages.map(l => (
           <View key={l} className="mt-4 rounded-2xl border border-border bg-white p-4" style={{gap: 8}}>

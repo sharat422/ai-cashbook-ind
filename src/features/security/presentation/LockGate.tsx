@@ -2,6 +2,7 @@ import React, {useEffect} from 'react';
 import {AppState} from 'react-native';
 
 import {useAppLockStore} from '@features/security/store/appLock.store';
+import {useAuthStore} from '@store/auth.store';
 import {UnlockScreen} from './UnlockScreen';
 
 /**
@@ -18,6 +19,8 @@ export function LockGate({
   const enabled = useAppLockStore(s => s.enabled);
   const locked = useAppLockStore(s => s.locked);
   const lock = useAppLockStore(s => s.lock);
+  // Signed out (logout, or a new day): the OTP login is the gate, not the PIN as well.
+  const signedIn = useAuthStore(s => s.token !== null);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', next => {
@@ -30,7 +33,7 @@ export function LockGate({
   return (
     <>
       {children}
-      {hydrated && enabled && locked ? <UnlockScreen /> : null}
+      {hydrated && enabled && locked && signedIn ? <UnlockScreen /> : null}
     </>
   );
 }

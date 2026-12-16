@@ -1,57 +1,32 @@
 import React from 'react';
 import {View} from 'react-native';
 
-import type {DashboardSummary} from '@features/dashboard/domain/entities';
 import {useT} from '@/i18n';
-import {HeroBalanceCard} from './HeroBalanceCard';
 import {SummaryCard} from './SummaryCard';
 
-/**
- * The five dashboard widgets in their final layout: a hero Cash Balance, then
- * two rows pairing today's and monthly figures.
- */
-export function SummaryWidgets({
-  summary,
-}: {
-  summary: DashboardSummary;
-}): React.JSX.Element {
+export interface HomeFigures {
+  /** The cashbook balance: all income − all expense up to today. */
+  cashInHand: number;
+  /** Khata payments received today. null = no real figure (offline). */
+  collectedToday: number | null;
+  /** Khata credit given today (bills and credit entries). null = no real figure. */
+  creditToday: number | null;
+  /** What all customers owe now. null = no real figure. */
+  outstanding: number | null;
+}
+
+/** The dashboard's four figures, a 2 × 2 grid: every card fully on screen. */
+export function SummaryWidgets({figures}: {figures: HomeFigures}): React.JSX.Element {
   const t = useT();
   return (
-    <View>
-      <HeroBalanceCard
-        label={t('dashboard.cashBalance')}
-        balance={summary.cashBalance}
-        caption={t('dashboard.cashBalanceCaption')}
-      />
-
-      <View className="mt-3 flex-row" style={{gap: 12}}>
-        <SummaryCard
-          label={t('dashboard.todayIncome')}
-          amount={summary.todayIncome}
-          icon="💰"
-          accent="income"
-        />
-        <SummaryCard
-          label={t('dashboard.todayExpense')}
-          amount={summary.todayExpense}
-          icon="🧾"
-          accent="expense"
-        />
+    <View testID="summary-grid" style={{gap: 10}}>
+      <View className="flex-row" style={{gap: 10}}>
+        <SummaryCard label={t('home.cashInHand')} amount={figures.cashInHand} accent="balance" />
+        <SummaryCard label={t('home.collectedToday')} amount={figures.collectedToday} accent="income" />
       </View>
-
-      <View className="mt-3 flex-row" style={{gap: 12}}>
-        <SummaryCard
-          label={t('dashboard.monthlyRevenue')}
-          amount={summary.monthRevenue}
-          icon="📈"
-          accent="income"
-        />
-        <SummaryCard
-          label={t('dashboard.monthlyExpense')}
-          amount={summary.monthExpense}
-          icon="📉"
-          accent="expense"
-        />
+      <View className="flex-row" style={{gap: 10}}>
+        <SummaryCard label={t('home.creditToday')} amount={figures.creditToday} />
+        <SummaryCard label={t('home.f.outstanding')} amount={figures.outstanding} />
       </View>
     </View>
   );

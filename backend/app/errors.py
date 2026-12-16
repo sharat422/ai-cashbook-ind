@@ -33,7 +33,8 @@ class AppError(HTTPException):
     def __init__(self, status_code: int, code: str, detail: str, **params) -> None:
         super().__init__(status_code, detail)
         self.code = code
-        self.params = {k: str(v) for k, v in params.items()}
+        # Values are strings; a list (M2: the short lines) goes as it is, for the app to show.
+        self.params = {k: v if isinstance(v, list) else str(v) for k, v in params.items()}
 
 
 def error_body(status_code: int, detail, code: str | None = None, params: dict | None = None) -> dict:

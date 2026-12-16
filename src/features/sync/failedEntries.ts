@@ -6,7 +6,7 @@ import {useIncomeStore} from '@features/income/presentation/store/income.store';
 import {useStockQueue} from '@features/stock/data/stockQueue';
 
 /** Which queue an entry waits in (the server's name for it). IM5. */
-export type QueueKind = 'income' | 'expense' | 'ledger' | 'visit' | 'stock' | 'bill';
+export type QueueKind = 'income' | 'expense' | 'ledger' | 'visit' | 'stock' | 'bill' | 'order';
 export type MoneyKind = 'income' | 'expense' | 'ledger';
 
 export interface Fix {

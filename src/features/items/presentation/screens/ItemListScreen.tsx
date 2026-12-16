@@ -4,6 +4,8 @@ import {FlatList, Pressable, RefreshControl, View} from 'react-native';
 import {SearchBar} from '@components/filters';
 import {EmptyState, ErrorState, Screen, Skeleton, Text} from '@components/ui';
 import type {Item} from '@features/items/domain/entities';
+import {usePermissions} from '@features/auth/hooks';
+import {PERMISSIONS} from '@features/auth/rbac';
 import {useItems} from '@features/items/presentation/hooks/useItems';
 import {useDebouncedValue} from '@/shared/hooks/useDebouncedValue';
 import {useT} from '@/i18n';
@@ -15,6 +17,7 @@ export function ItemListScreen({
   navigation,
 }: AppScreenProps<'Items'>): React.JSX.Element {
   const t = useT();
+  const {can} = usePermissions();
   const [search, setSearch] = useState('');
   const debounced = useDebouncedValue(search, 350);
   const {data, isLoading, isError, error, refetch, isRefetching} =
@@ -30,7 +33,16 @@ export function ItemListScreen({
     <Screen scroll={false} edges={['top']}>
       <View className="pb-3 pt-4">
         <View className="flex-row items-center justify-between">
-          <Text variant="title">{t('items.title')}</Text>
+          <Text variant="title" className="flex-1">{t('items.title')}</Text>
+          {can(PERMISSIONS.SETTINGS_MANAGE) ? (
+            <Pressable
+              testID="items-import"
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('ItemImport')}
+              className="mr-2 rounded-full border border-primary px-4 py-2">
+              <Text className="text-sm font-semibold text-primary">{t('items.import')}</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             onPress={() => navigation.navigate('ItemForm')}

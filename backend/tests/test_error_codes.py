@@ -25,7 +25,8 @@ def _as_the_app_shows_it(body: dict, lang: dict) -> str:
     """client.ts apiErrorMessage for a specific code: the translation, values filled in."""
     text = lang[f"errors.code.{body['code']}"]
     for k, v in body["params"].items():
-        text = text.replace("{" + k + "}", v)
+        if isinstance(v, str):  # a list (M2's short lines) is for the screen, not the sentence
+            text = text.replace("{" + k + "}", v)
     assert not re.search(r"\{\w+\}", text), text  # every value the sentence names was sent
     return text
 
@@ -63,8 +64,10 @@ def test_short_stock_names_the_item_and_quantity(make_user, client):
     oil = _item(client, owner.headers, "Oil", price=100, opening=2)
     cid = add_customer(client, owner.headers)["id"]
     body = _bill(client, owner.headers, cid, [(oil, 3)]).json()
-    assert body["code"] == "stock_short_godown"
-    assert body["params"] == {"qty": "2.000", "unit": "pcs", "item": "Oil"}
+    assert body["code"] == "stock_short_lines"  # M2: every short line, with how much
+    assert body["params"]["items"] == "Oil"
+    assert body["params"]["lines"] == [{"itemId": oil, "name": "Oil", "unit": "pcs", "ordered": "3.000",
+                                        "available": "2.000", "short": "1.000"}]
     assert "Oil" in _as_the_app_shows_it(body, TE)
 
 

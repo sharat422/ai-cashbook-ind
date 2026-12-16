@@ -3,13 +3,22 @@
 Every change is a StockMove (the audit log) plus one atomic change to the
 place's StockLevel. Taking stock out is a single conditional UPDATE
 (`qty >= n`), so two sales at the same moment can never both take the last
-box; a CHECK (qty >= 0) in the database is the backstop. Phase 1 only: no
-warehouses/bins, batches, expiry or manufacturing.
+box; a CHECK (qty >= 0) in the database is the backstop. No warehouses/bins
+or manufacturing.
+
+Batches and expiry (W4) are an addition, not a second engine: StockLevel stays
+the place's total and the only thing the conditional UPDATE guards. A purchase
+may carry a batch and expiry (StockBatch: how much of it is at the place);
+stock with no batch is simply the level less the batch rows. When stock leaves
+(sale, bill, transfer), the soonest-expiring batch goes first (FEFO) and the
+split is recorded on the move (StockMove.batches); with no dated batches it's
+exactly as before. Expired or damaged stock leaves by its own move, never an edit.
 """
 from __future__ import annotations
 
+import json
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import date as Date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 from fastapi import HTTPException, status
@@ -23,8 +32,8 @@ from . import corrections
 from .discards import refuse_if_discarded
 from . import gst
 from .errors import AppError
-from .models import (Business, BusinessMember, Expense, Item, ItemUnit, StockLevel, StockMonthLock, StockMove,
-                     Supplier, User, gen_id, supplier_key)
+from .models import (Business, BusinessMember, Expense, Item, ItemUnit, PurchaseOrder, PurchaseOrderLine, StockBatch,
+                     StockLevel, StockMonthLock, StockMove, Supplier, User, gen_id, supplier_key)
 from .rbac import ENTRY_EDIT, role_can
 
 QTY = Decimal("0.001")
@@ -194,23 +203,175 @@ def _place_filter(business: Business, item: Item, where: Place):
             StockLevel.location == where[0], StockLevel.van_key == (where[1] or ""))
 
 
-def take(db: Session, business: Business, item: Item, where: Place, q: Decimal) -> None:
+def take(db: Session, business: Business, item: Item, where: Place, q: Decimal,
+         batches: list[dict] | None = None, unbatched: bool = False) -> list[dict]:
     """Take q out of a place in ONE statement that only succeeds if the stock
-    is there. Never read-then-write: that's how two sales oversold."""
+    is there. Never read-then-write: that's how two sales oversold.
+
+    Then the batches (W4), which the level's row lock keeps in step: exactly
+    `batches` when given (a reversal, a segregation), only stock with no batch
+    when `unbatched`, else soonest expiry first. Returns the batch parts taken
+    (none for stock with no batch) — what goes on the move."""
     done = db.execute(update(StockLevel).where(*_place_filter(business, item, where), StockLevel.qty >= q)
                       .values(qty=StockLevel.qty - q))
     if done.rowcount != 1:
         raise _short(at(db, business, item, where), item, where)
+    return _take_batches(db, business, item, where, q, batches, unbatched)
 
 
-def put(db: Session, business: Business, item: Item, where: Place, q: Decimal) -> None:
-    """Add q to a place (creating its level row on first use), atomically."""
+def put(db: Session, business: Business, item: Item, where: Place, q: Decimal,
+        batches: list[dict] | None = None) -> None:
+    """Add q to a place (creating its level row on first use), atomically —
+    and to its batches when it has any (the rest is stock with no batch)."""
     insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
     stmt = insert(StockLevel).values(id=gen_id(), business_id=business.id, item_id=item.id,
                                      location=where[0], van_key=where[1] or "", qty=q)
     db.execute(stmt.on_conflict_do_update(
         index_elements=["business_id", "item_id", "location", "van_key"],
         set_={"qty": StockLevel.qty + stmt.excluded.qty}))
+    for part in batches or []:
+        b = insert(StockBatch).values(id=gen_id(), business_id=business.id, item_id=item.id, location=where[0],
+                                      van_key=where[1] or "", batch=part["batch"], expiry=part["expiry"] or "",
+                                      qty=Decimal(part["qty"]), created_at=datetime.now(timezone.utc).isoformat())
+        db.execute(b.on_conflict_do_update(
+            index_elements=["business_id", "item_id", "location", "van_key", "batch", "expiry"],
+            set_={"qty": StockBatch.qty + b.excluded.qty}))
+
+
+# ---------------------------------------------------------------- batches (W4)
+
+def _batch_rows(db: Session, business: Business, item: Item, where: Place) -> list[StockBatch]:
+    return list(db.scalars(select(StockBatch).where(
+        StockBatch.business_id == business.id, StockBatch.item_id == item.id, StockBatch.location == where[0],
+        StockBatch.van_key == (where[1] or ""), StockBatch.qty > 0).with_for_update()).all())
+
+
+def _fefo(rows: list[StockBatch]) -> list[StockBatch]:
+    """Soonest expiry first; batches with no expiry after, oldest first."""
+    return sorted(rows, key=lambda r: (r.expiry == "", r.expiry, r.created_at or "", r.id))
+
+
+def _part(r: StockBatch, n: Decimal) -> dict:
+    return {"batch": r.batch, "expiry": r.expiry, "qty": n.quantize(QTY)}
+
+
+def _take_batches(db: Session, business: Business, item: Item, where: Place, q: Decimal,
+                  batches: list[dict] | None, unbatched: bool) -> list[dict]:
+    rows = _batch_rows(db, business, item, where)
+    if batches is None and not unbatched and not rows:
+        return []  # no batches here: exactly as before
+    loose = at(db, business, item, where) + q - sum((Decimal(r.qty) for r in rows), ZERO)  # no batch, before this
+    if batches is not None:  # exactly these batches (a reversal, a segregation)
+        taken = []
+        for want in batches:
+            need = Decimal(want["qty"]).quantize(QTY)
+            row = next((r for r in rows if r.batch == want["batch"] and r.expiry == (want["expiry"] or "")), None)
+            have = Decimal(row.qty) if row is not None else ZERO
+            if have < need:
+                raise AppError(422, "stock_short_batch", f"Only {have:f} of {item.name} left in batch "
+                               f"{want['batch'] or want['expiry'] or '—'} here.", item=item.name, qty=f"{have:f}",
+                               batch=want["batch"] or want["expiry"] or "—")
+            row.qty = have - need
+            taken.append(_part(row, need))
+        rest = q - sum((t["qty"] for t in taken), ZERO)
+        if rest > loose:
+            raise _short(loose, item, where)
+        return taken
+    if unbatched:  # only stock with no batch (damaged stock with no batch)
+        if loose < q:
+            raise _short(max(loose, ZERO), item, where)
+        return []
+    left, taken = q, []
+    ordered = _fefo(rows)
+    for r in [r for r in ordered if r.expiry] + [None] + [r for r in ordered if not r.expiry]:
+        if left <= 0:
+            break
+        if r is None:  # stock with no batch goes after the dated batches
+            left -= min(max(loose, ZERO), left)
+            continue
+        n = min(Decimal(r.qty), left)
+        r.qty = Decimal(r.qty) - n
+        left -= n
+        taken.append(_part(r, n))
+    return taken
+
+
+def _fit_batches(db: Session, business: Business, item: Item, where: Place, counted: Decimal) -> list[dict]:
+    """After a count, the batches can't hold more than was counted: take the
+    difference off, soonest expiry first. Returns what came off."""
+    rows = _batch_rows(db, business, item, where)
+    over = sum((Decimal(r.qty) for r in rows), ZERO) - counted
+    taken = []
+    for r in _fefo(rows):
+        if over <= 0:
+            break
+        n = min(Decimal(r.qty), over)
+        r.qty = Decimal(r.qty) - n
+        over -= n
+        taken.append(_part(r, n))
+    return taken
+
+
+def split_json(parts: list[dict]) -> str | None:
+    """A batch split as stored on a move (None for stock with no batch)."""
+    return json.dumps([{"batch": p["batch"], "expiry": p["expiry"] or None, "qty": f"{Decimal(p['qty']).quantize(QTY):f}"}
+                       for p in parts]) if parts else None
+
+
+def parts_of(m: StockMove) -> list[dict]:
+    return [{"batch": p["batch"], "expiry": p.get("expiry") or "", "qty": Decimal(p["qty"])}
+            for p in json.loads(m.batches)] if m.batches else []
+
+
+def returned_parts(db: Session, out: list[StockMove], back: list[StockMove], q: Decimal) -> list[dict]:
+    """Goods coming back (a bill's return): into the batches they left from,
+    less what earlier returns already put back, soonest expiry first."""
+    avail: dict[tuple[str, str], Decimal] = defaultdict(lambda: ZERO)
+    for m in out:
+        for p in parts_of(m):
+            avail[(p["batch"], p["expiry"])] += p["qty"]
+    for m in back:
+        for p in parts_of(m):
+            avail[(p["batch"], p["expiry"])] -= p["qty"]
+    left, parts = q, []
+    for (batch, expiry), n in sorted(avail.items(), key=lambda kv: (kv[0][1] == "", kv[0][1], kv[0][0])):
+        if left <= 0:
+            break
+        k = min(n, left)
+        if k > 0:
+            parts.append({"batch": batch, "expiry": expiry, "qty": k.quantize(QTY)})
+            left -= k
+    return parts
+
+
+def expired_at(db: Session, business: Business, item_id: str, where: Place, day: str) -> list[dict]:
+    """Batches past their expiry at a place: what a count proposes to segregate."""
+    rows = db.scalars(select(StockBatch).where(
+        StockBatch.business_id == business.id, StockBatch.item_id == item_id, StockBatch.location == where[0],
+        StockBatch.van_key == (where[1] or ""), StockBatch.qty > 0, StockBatch.expiry != "",
+        StockBatch.expiry < day).order_by(StockBatch.expiry)).all()
+    return [{"batch": r.batch, "expiry": r.expiry, "qty": f"{Decimal(r.qty).quantize(QTY):f}"} for r in rows]
+
+
+def expiry_risk(db: Session, business: Business, day: str, days: int = 30) -> list[dict]:
+    """Batches that expire within `days` (or already have), with their value at
+    the latest purchase price — the expiry-risk list."""
+    until = (Date.fromisoformat(day) + timedelta(days=days)).isoformat()
+    rows = db.scalars(select(StockBatch).where(
+        StockBatch.business_id == business.id, StockBatch.qty > 0, StockBatch.expiry != "",
+        StockBatch.expiry <= until).order_by(StockBatch.expiry, StockBatch.item_id)).all()
+    items = {i.id: i for i in db.scalars(select(Item).where(Item.id.in_({r.item_id for r in rows})))} if rows else {}
+    out = []
+    for r in rows:
+        item = items.get(r.item_id)
+        qty = Decimal(r.qty).quantize(QTY)
+        price = Decimal(str(item.purchase_price or 0)) if item else ZERO
+        out.append({"itemId": r.item_id, "name": item.name if item else "", "unit": item.unit if item else None,
+                    "batch": r.batch, "expiry": r.expiry, "location": r.location, "vanUserId": r.van_key or None,
+                    "qty": f"{qty:f}", "value": f"{(qty * price).quantize(Decimal('0.01')):f}",
+                    "expired": r.expiry < day,
+                    "daysLeft": (Date.fromisoformat(r.expiry) - Date.fromisoformat(day)).days})
+    return out
 
 
 def set_count(db: Session, business: Business, item: Item, where: Place, counted: Decimal) -> Decimal:
@@ -353,12 +514,52 @@ def purchase_expense(business: Business, move: StockMove, item: Item, day: str,
                    notes=f"{qty.normalize():f} {unit} × {item.name} @ ₹{move.unit_price:.2f}, bill {move.bill_ref}".replace("  ", " "))
 
 
+# ---------------------------------------------------------------- purchase orders (W5)
+
+def _on_order(db: Session, business: Business, po_id: str, item: Item, q: Decimal
+              ) -> tuple[PurchaseOrder, PurchaseOrderLine]:
+    """The open purchase order line a receipt counts against (locked): the
+    item must be on it and no more than is still to come."""
+    po = db.get(PurchaseOrder, po_id)
+    if po is None or po.business_id != business.id:
+        raise _reject("Purchase order not found", status.HTTP_404_NOT_FOUND)
+    if po.status in ("received", "cancelled"):
+        raise AppError(409, "po_closed", f"{po.number} is already received or cancelled.", number=po.number)
+    line = db.scalars(select(PurchaseOrderLine).where(PurchaseOrderLine.order_id == po.id,
+                                                      PurchaseOrderLine.item_id == item.id).with_for_update()).first()
+    if line is None:
+        raise _reject(f"{item.name} isn't on {po.number}.")
+    left = Decimal(line.ordered_qty) - Decimal(line.received_qty)
+    if q > left:
+        raise AppError(422, "po_over_received", f"Only {left.quantize(QTY):f} of {item.name} is still to come on {po.number}.",
+                       qty=f"{left.quantize(QTY):f}", item=item.name, number=po.number)
+    return po, line
+
+
+def po_status(db: Session, po: PurchaseOrder) -> None:
+    """ordered → part_received → received, from the lines (a cancelled order stays cancelled)."""
+    if po.status == "cancelled":
+        return
+    db.flush()
+    lines = db.scalars(select(PurchaseOrderLine).where(PurchaseOrderLine.order_id == po.id)).all()
+    if lines and all(Decimal(ln.received_qty) >= Decimal(ln.ordered_qty) for ln in lines):
+        po.status = "received"
+    elif any(Decimal(ln.received_qty) > 0 for ln in lines):
+        po.status = "part_received"
+    else:
+        po.status = "ordered"
+
+
 def record(db: Session, business: Business, user: User, role: str, *, kind: str,
            item_id: str, qty, location: str, van_user_id: str | None, day: str,
            client_id: str | None, note: str | None, purchase: dict | None = None,
-           unit: str | None = None) -> list[StockMove]:
-    """A purchase (into the godown, with supplier, price and bill) or a sale
-    (out of the godown or a van)."""
+           unit: str | None = None, batch: str | None = None, expiry: str | None = None,
+           purchase_order_id: str | None = None) -> list[StockMove]:
+    """A purchase (into the godown, with supplier, price and bill; a batch and
+    expiry when given — the expiry is required for a perishable item) or a sale
+    (out of the godown or a van, soonest-expiring batch first). A purchase may
+    be received against a purchase order (W5): from its supplier, counted off
+    what's still to come, in the same commit; without one it's exactly as before."""
     if (first := _existing(db, business, client_id)) is not None:
         return group(db, first)
     refuse_if_discarded(db, business.id, client_id)  # IM5: discarded by the owner on the phone
@@ -367,11 +568,16 @@ def record(db: Session, business: Business, user: User, role: str, *, kind: str,
     entered = quantity(qty)
     q, entered_unit = to_base(db, item, entered, unit)  # stock is held in base units
     extra: dict = {"entered_unit": entered_unit, "entered_qty": entered if entered_unit else None}
+    on_order: tuple[PurchaseOrder, PurchaseOrderLine] | None = None
     if kind == "purchase":
         if location != "godown":
             raise _reject("Purchases go into the godown; transfer to a van after.")
         where = place(db, business, user, role, "godown", None)
         purchase = dict(purchase or {})
+        on_order = _on_order(db, business, purchase_order_id, item, q) if purchase_order_id else None
+        if on_order:  # the order's supplier is the purchase's
+            purchase["supplier_id"] = on_order[0].supplier_id
+            extra["purchase_order_id"] = on_order[0].id
         supplier_id = purchase.pop("supplier_id", None)
         if supplier_id:  # picked from the list: its name is the one on record
             purchase["supplier"] = supplier_for(db, business, supplier_id=supplier_id, name=None).name
@@ -387,8 +593,28 @@ def record(db: Session, business: Business, user: User, role: str, *, kind: str,
         signed = -q
     else:
         raise _reject("Kind must be 'purchase' or 'sale'.")
-    (put if signed > 0 else take)(db, business, item, where, abs(signed))
-    move = _move(business, item, where, kind, signed, day, user, note=note, **extra)
+    if signed > 0:
+        label, exp = " ".join((batch or "").split()), (expiry or "").strip()
+        if len(label) > 60:
+            raise _reject("A batch number is up to 60 characters.")
+        if exp:
+            try:
+                Date.fromisoformat(exp)
+            except ValueError:
+                raise _reject("Enter the expiry date as YYYY-MM-DD.") from None
+            if exp < day:
+                raise AppError(422, "expiry_passed", f"That expiry date ({exp}) is before the purchase date.", date=exp)
+        elif item.perishable:
+            raise AppError(422, "expiry_required", f"{item.name} is perishable: enter its expiry date.", item=item.name)
+        parts = [{"batch": label, "expiry": exp, "qty": q}] if (label or exp) else []
+        put(db, business, item, where, q, batches=parts)
+        if kind == "purchase" and on_order:
+            po, line = on_order
+            line.received_qty = Decimal(line.received_qty) + q
+            po_status(db, po)
+    else:
+        parts = take(db, business, item, where, abs(signed))
+    move = _move(business, item, where, kind, signed, day, user, note=note, batches=split_json(parts), **extra)
     if kind == "purchase":
         # The expense goes in the same transaction as the stock: both or neither.
         move.id = gen_id()
@@ -435,9 +661,20 @@ def reverse(db: Session, business: Business, user: User, role: str, move_id: str
     for m in sorted(rows, key=lambda m: m.quantity > 0, reverse=True):
         where = (m.location, m.van_user_id)
         q = Decimal(str(m.quantity))
-        (take if q > 0 else put)(db, business, item, where, abs(q))
-        mirrors.append(_move(business, item, where, m.kind, -q, day, user, group_id=gid,
+        parts = parts_of(m)  # the same batches it moved (W4)
+        if q > 0:
+            take(db, business, item, where, q, batches=parts or None)
+        else:
+            put(db, business, item, where, abs(q), batches=parts)
+        mirrors.append(_move(business, item, where, m.kind, -q, day, user, group_id=gid, batches=split_json(parts),
                              reverses_id=m.id, note=f"Reversal of {m.kind} on {m.date}"))
+        if m.kind == "purchase" and m.purchase_order_id:  # W5: back on the order, still to come
+            po = db.get(PurchaseOrder, m.purchase_order_id)
+            line = db.scalars(select(PurchaseOrderLine).where(PurchaseOrderLine.order_id == m.purchase_order_id,
+                                                              PurchaseOrderLine.item_id == m.item_id)).first()
+            if po is not None and line is not None:
+                line.received_qty = max(Decimal(line.received_qty) - q, ZERO)
+                po_status(db, po)
         if m.kind == "purchase":
             for expense in db.scalars(select(Expense).where(Expense.purchase_id == m.id)).all():
                 corrections.delete(db, business, user, expense, why=f", with the reversal of its stock purchase on {day}")
@@ -468,10 +705,11 @@ def transfer(db: Session, business: Business, user: User, role: str, *, item_id:
     dst = place(db, business, user, "owner", to_location, van_user_id)
     if src == dst:
         raise _reject("Pick a different place to move the stock to.")
-    take(db, business, item, src, q)
-    put(db, business, item, dst, q)
+    parts = take(db, business, item, src, q)  # soonest expiry first; the batches travel with the goods
+    put(db, business, item, dst, q, batches=parts)
     gid = gen_id()
-    shown = {"entered_unit": entered_unit, "entered_qty": entered if entered_unit else None}
+    shown = {"entered_unit": entered_unit, "entered_qty": entered if entered_unit else None,
+             "batches": split_json(parts)}
     moves = [_move(business, item, src, "transfer", -q, day, user, group_id=gid, note=note, **shown),
              _move(business, item, dst, "transfer", q, day, user, group_id=gid, note=note, **shown)]
     return _save(db, business, [item], moves, client_id)
@@ -497,12 +735,38 @@ def count(db: Session, business: Business, user: User, role: str, *, location: s
         for item, (_, counted) in zip(items, lines):
             c = quantity(counted, allow_zero=True)
             system = set_count(db, business, item, where, c)
+            off = _fit_batches(db, business, item, where, c)  # batches can't hold more than was counted
             moves.append(_move(business, item, where, "count", c - system, day, user,
-                               group_id=gid, counted=c, note="stock count"))
+                               group_id=gid, counted=c, note="stock count", batches=split_json(off)))
         moves = _save(db, business, items, moves, client_id)
     else:
         moves = group(db, first)
-    return [count_line(m) for m in moves]
+        where = (moves[0].location, moves[0].van_user_id)
+    # A count that finds expired stock proposes taking it out (segregate).
+    return [count_line(m) | {"expired": expired_at(db, business, m.item_id, where, day)} for m in moves]
+
+
+def segregate(db: Session, business: Business, user: User, role: str, *, item_id: str, qty, location: str,
+              van_user_id: str | None, batch: str | None, expiry: str | None, reason: str, day: str,
+              client_id: str | None, note: str | None) -> list[StockMove]:
+    """Take expired or damaged stock out of what can be sold: its own move
+    (kind expired / damaged), from that batch, or from stock with no batch.
+    Never an edit; reversible like any move. The same place rules as a sale."""
+    if (first := _existing(db, business, client_id)) is not None:
+        return group(db, first)
+    refuse_if_discarded(db, business.id, client_id)
+    if reason not in ("expired", "damaged"):
+        raise _reject("Say whether it's expired or damaged.")
+    assert_open(db, business, day)
+    item = stock_item(db, business, item_id)
+    q = quantity(qty)
+    where = place(db, business, user, role, location, van_user_id)
+    label, exp = " ".join((batch or "").split()), (expiry or "").strip()
+    parts = (take(db, business, item, where, q, batches=[{"batch": label, "expiry": exp, "qty": q}])
+             if (label or exp) else take(db, business, item, where, q, unbatched=True))
+    move = _move(business, item, where, reason, -q, day, user, batches=split_json(parts),
+                 note=note or ("expired stock taken out" if reason == "expired" else "damaged stock taken out"))
+    return _save(db, business, [item], [move], client_id)
 
 
 def count_line(m: StockMove) -> dict:

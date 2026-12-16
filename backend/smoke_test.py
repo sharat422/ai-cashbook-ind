@@ -2,10 +2,16 @@
 import os
 
 os.environ["DATABASE_URL"] = "sqlite:///./smoke.db"
+os.environ["DEBUG"] = "true"
+os.environ["STARTMESSAGING_API_KEY"] = ""  # the dev sender: no real SMS
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app import otp  # noqa: E402
 from app.main import app  # noqa: E402
+
+SMOKE_OTP = "424242"
+otp._new_code = lambda: SMOKE_OTP  # there is no master OTP; fix the dev sender's code for this run
 
 c = TestClient(app)
 
@@ -17,7 +23,7 @@ def main() -> None:
     r = c.post("/api/v1/auth/otp/request", json={"mobile": "9999999999"})
     vid = r.json()["verificationId"]
     r = c.post("/api/v1/auth/otp/verify", json={
-        "verificationId": vid, "mobile": "9999999999", "otp": "123456"})
+        "verificationId": vid, "mobile": "9999999999", "otp": SMOKE_OTP})
     token = r.json()["token"]
     h = {"Authorization": f"Bearer {token}"}
 

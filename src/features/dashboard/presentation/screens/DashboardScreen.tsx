@@ -1,19 +1,23 @@
-import React, {useCallback, useMemo} from 'react';
+import {useFocusEffect} from '@react-navigation/native';
+import React, {useCallback, useMemo, useRef} from 'react';
 import {Pressable, RefreshControl, ScrollView, View} from 'react-native';
 
-import {Button, EmptyState, ErrorState, Screen, Text} from '@components/ui';
+import {Button, ErrorState, Screen, Text} from '@components/ui';
 import type {EntryDetail} from '@features/transactions/domain/entities';
-import {isSummaryEmpty} from '@features/dashboard/domain/entities';
 import {
+  FeatureTypes,
   StaffHome,
   SummarySkeleton,
   SummaryWidgets,
+  TodaysWork,
 } from '@features/dashboard/presentation/components';
 import {usePermissions} from '@features/auth/hooks';
 import {useDashboardSummary} from '@features/dashboard/presentation/hooks/useDashboardSummary';
 import {DeviceIntegrityBanner} from '@features/security/presentation/DeviceIntegrityBanner';
 import {useExpenseStore} from '@features/expense/presentation/store/expense.store';
 import {useIncomeStore} from '@features/income/presentation/store/income.store';
+import type {TrendPoint} from '@features/khata/domain/entities';
+import {useKhataSummary} from '@features/khata/presentation/hooks/useKhataSummary';
 import {useUnreadCount} from '@/services/notifications';
 import {tNow, useT} from '@/i18n';
 import {PERMISSIONS} from '@features/auth/rbac';
@@ -28,7 +32,7 @@ import type {AppScreenProps} from '@navigation/types';
 import {useAuthStore} from '@store/auth.store';
 import {colors} from '@theme/colors';
 import {formatINR} from '@utils/currency';
-import {formatDisplayDate} from '@utils/date';
+import {formatDisplayDate, todayIST} from '@utils/date';
 
 /** Cap recent activity so a long history never bloats the render tree. */
 const RECENT_LIMIT = 8;
@@ -46,8 +50,9 @@ interface ActivityItem {
 }
 
 /**
- * Dashboard: 5 summary widgets (React Query) with pull-to-refresh, skeleton
- * loaders, empty + error states, plus quick actions and recent activity.
+ * Dashboard (owner and accountant), top to bottom: header; four figures (2 × 2);
+ * the sync line; Today's Work (4 tiles, one tap each); Feature Types (6 tiles,
+ * each a popup of its features); then alerts, recent activity and Log out.
  */
 export function DashboardScreen({
   navigation,
@@ -95,9 +100,33 @@ export function DashboardScreen({
       .slice(0, RECENT_LIMIT);
   }, [incomes, expenses, t]);
 
+  // Collected today, credit given today and outstanding come from the khata (the
+  // server's ledger). Offline its fallback is built from income/expense, not the
+  // ledger, so those cards show "—" rather than a figure that isn't real.
+  const today = todayIST();
+  const khata = useKhataSummary(useMemo(() => ({from: today, to: today, branch: 'all', business: 'all'}), [today]));
+  const ledger = khata.data?.source === 'remote' ? khata.data : null;
+  const figures = data ? {
+    cashInHand: data.cashBalance,
+    collectedToday: ledger ? ledger.todayCollections : null,
+    creditToday: ledger ? (ledger.trend.find((p: TrendPoint) => p.date === today)?.billed ?? 0) : null,
+    outstanding: ledger ? ledger.totalReceivable : null,
+  } : null;
+  // A payment or bill saved elsewhere changes the khata: fetch it again on every return here.
+  const refetchKhata = khata.refetch;
+  const firstFocus = useRef(true);
+  useFocusEffect(useCallback(() => {
+    if (firstFocus.current) {
+      firstFocus.current = false; // the query's own first fetch covers the first visit
+      return;
+    }
+    void refetchKhata();
+  }, [refetchKhata]));
+
   const onRefresh = useCallback(() => {
     refetch();
-  }, [refetch]);
+    void refetchKhata();
+  }, [refetch, refetchKhata]);
 
   const onLogout = () => {
     confirmLogout(t, logout);
@@ -105,8 +134,6 @@ export function DashboardScreen({
 
   const showSkeleton = isLoading && !data;
   const showError = isError && !data;
-  const showEmpty =
-    !!data && isSummaryEmpty(data) && activity.length === 0;
 
   // Staff are add-only: no dashboard, lists, reports or settings. Render a
   // focused home instead. (Hooks above still run — no conditional hooks.)
@@ -160,18 +187,8 @@ export function DashboardScreen({
             </Pressable>
           </View>
         </View>
-        <SyncStatusBar />
-        {/* AC4: an accountant exported something: the owner is told (the export already happened). */}
-        <ExportAlertBanner onOpen={() => navigation.navigate('AccountantActivity', {})} />
-        {can(PERMISSIONS.ENTRY_EDIT) ? <MonthEndCard onPress={() => navigation.navigate('StockCount')} /> : null}
-        {/* Who promised to pay today (or is overdue), on the beats this person sees. */}
-        <PromisesDueCard />
-
-        {/* Non-blocking warning if the device looks rooted/jailbroken */}
-        <DeviceIntegrityBanner />
-
-        {/* Summary widgets — skeleton / error / empty / data */}
-        <View className="mt-6">
+        {/* The four figures, 2 × 2 — skeleton / error / data */}
+        <View className="mt-5">
           {showSkeleton ? (
             <SummarySkeleton />
           ) : showError ? (
@@ -180,127 +197,34 @@ export function DashboardScreen({
               onRetry={onRefresh}
               retrying={isRefetching}
             />
-          ) : showEmpty ? (
-            <EmptyState
-              icon="📊"
-              title={t('dashboard.emptyTitle')}
-              message={t('dashboard.emptyMsg')}
-              actionLabel={canAdd ? t('dashboard.emptyAction') : undefined}
-              onAction={canAdd ? () => navigation.navigate('QuickAdd', {type: 'income'}) : undefined}
-            />
-          ) : data ? (
+          ) : figures ? (
             <>
-              {data.source === 'local' ? (
+              {data?.source === 'local' ? (
                 <Text className="mb-2 text-xs font-medium text-amber-700">
                   {t('dashboard.localFigures')}
                 </Text>
               ) : null}
-              <SummaryWidgets summary={data} />
+              <SummaryWidgets figures={figures} />
             </>
           ) : null}
         </View>
 
-        {/* Quick actions */}
-        <View className="mt-6 flex-row" style={{gap: 12}}>
-          <Button
-            title={t('dashboard.business')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Business')}
-          />
-          <Button
-            title={t('dashboard.askAi')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Assistant')}
-          />
-        </View>
-        {canAdd ? (
-          <>
-        <Button
-          title={t('dashboard.aiEntry')}
-          className="mt-3"
-          onPress={() => navigation.navigate('AITransaction')}
-        />
-        <Button
-          title={t('dashboard.addTransaction')}
-          className="mt-3"
-          onPress={() => navigation.navigate('QuickAdd')}
-        />
-        <View className="mt-3 flex-row" style={{gap: 12}}>
-          <Button
-            title={t('dashboard.scanReceipt')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('ReceiptCapture')}
-          />
-          <Button
-            title={t('dashboard.categorize')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Categorize')}
-          />
-        </View>
-          </>
-        ) : (
-          <Text testID="read-only-banner" className="mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+        <SyncStatusBar />
+        <TodaysWork />
+        <FeatureTypes />
+
+        {canAdd ? null : (
+          <Text testID="read-only-banner" className="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
             {t('access.readOnlyBanner')}
           </Text>
         )}
-        <View className="mt-3 flex-row" style={{gap: 12}}>
-          <Button
-            title={t('dashboard.dailySummary')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('DailySummary')}
-          />
-          <Button
-            title={t('dashboard.customers')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Customers')}
-          />
-        </View>
-        <View className="mt-3 flex-row" style={{gap: 12}}>
-          <Button
-            title={t('dashboard.khata')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('KhataDashboard')}
-          />
-          <Button
-            title={t('dashboard.reports')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Reports')}
-          />
-        </View>
-        <View className="mt-3 flex-row" style={{gap: 12}}>
-          <Button
-            title={t('dashboard.recurring')}
-            variant="secondary"
-            className="flex-1"
-            fullWidth={false}
-            onPress={() => navigation.navigate('Recurring')}
-          />
-          {canAdd ? (
-          <Button
-              title={t('dashboard.cashCounter')}
-              variant="secondary"
-              className="flex-1"
-              fullWidth={false}
-              onPress={() => navigation.navigate('CashCounter')}
-            />
-          ) : null}
-        </View>
+        {/* AC4: an accountant exported something: the owner is told (the export already happened). */}
+        <ExportAlertBanner onOpen={() => navigation.navigate('AccountantActivity', {})} />
+        {can(PERMISSIONS.ENTRY_EDIT) ? <MonthEndCard onPress={() => navigation.navigate('StockCount')} /> : null}
+        {/* Who promised to pay today (or is overdue), on the beats this person sees. */}
+        <PromisesDueCard />
+        {/* Non-blocking warning if the device looks rooted/jailbroken */}
+        <DeviceIntegrityBanner />
 
         {/* Recent activity */}
         <View className="mt-8 mb-2 flex-row items-center justify-between">

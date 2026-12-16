@@ -41,6 +41,7 @@ export function StockConflictScreen({navigation, route}: AppScreenProps<'StockCo
       const still = useStockQueue.getState().conflicts.some(c => c.entry.input.clientId === route.params.clientId);
       if (still) {
         if (conflict.entry.op === 'bill') Alert.alert(t('bill.conflictStillTitle'), t('bill.conflictStillMsg'));
+        else if (conflict.entry.op === 'order') Alert.alert(t('bill.conflictStillTitle'), t('order.conflictStillMsg'));
         else Alert.alert(t('stock.conflictStillTitle'), t('stock.conflictStillMsg'));
         return;
       }
@@ -53,17 +54,23 @@ export function StockConflictScreen({navigation, route}: AppScreenProps<'StockCo
   };
 
   const e = conflict.entry;
-  const what = e.op === 'bill' ? t('bill.title')
+  const what = e.op === 'bill' ? t('bill.title') : e.op === 'order' ? t('order.bookTitle')
     : e.op === 'transfer' ? t('stock.action.transfer') : t(`stock.kind.${e.input.kind}`);
+  const day = e.op === 'order' ? (e.input.orderedAt ?? '').slice(0, 10) : e.input.date;
+  const refused = e.op === 'bill' || e.op === 'order'; // the server's reason, not a stock count
   return (
     <Screen>
       <View className="py-6">
-        <Text variant="title">{e.op === 'bill' ? t('bill.conflictTitle') : t('stock.conflictTitle')}</Text>
-        <Text variant="subtitle" className="mt-1">{e.op === 'bill' ? t('bill.conflictExplain') : t('stock.conflictExplain')}</Text>
+        <Text variant="title">
+          {t(e.op === 'bill' ? 'bill.conflictTitle' : e.op === 'order' ? 'order.conflictTitle' : 'stock.conflictTitle')}
+        </Text>
+        <Text variant="subtitle" className="mt-1">
+          {t(e.op === 'bill' ? 'bill.conflictExplain' : e.op === 'order' ? 'order.conflictExplain' : 'stock.conflictExplain')}
+        </Text>
         <Text className="mt-4 text-base font-semibold">{what} · {e.itemName}</Text>
-        <Text variant="caption">{formatDisplayDate(e.input.date)}</Text>
+        <Text variant="caption">{day ? formatDisplayDate(day) : ''}</Text>
 
-        {e.op === 'bill' ? (
+        {refused ? (
           <View testID="conflict-reason" className="mt-4 rounded-xl border border-violet-300 bg-violet-50 p-3">
             <Text variant="caption">{t('bill.conflictReason')}</Text>
             <Text className="text-sm font-semibold">{conflict.reason}</Text>

@@ -3,9 +3,9 @@
  * selector.
  *
  * ⚠️ TEMPLATE — starting point, NOT legal advice. Before launch: have counsel
- * review the English source, fill the COMPANY / EFFECTIVE_DATE placeholders, and
- * keep the grievance contact IDENTICAL to constants.ts GRIEVANCE and the store
- * listing.
+ * review the English source, and keep the grievance contact IDENTICAL to
+ * constants.ts GRIEVANCE and the store listing. The registered address is left
+ * out for now; add it back to COMPANY and "Who we are" when it's decided.
  *
  * ── Adding professional translations ──────────────────────────────────────
  * English (EN below) is the source and the fallback. To add a language:
@@ -32,12 +32,10 @@ export interface LegalDoc {
   sections: LegalSection[];
 }
 
-// Fill these with your real legal entity + address + go-live date.
 export const COMPANY = {
-  legalName: '[Your legal entity name]',
-  address: '[Registered address, India]',
+  legalName: 'Bahikha Technologies PVT LTD',
 };
-export const EFFECTIVE_DATE = '[Effective date]';
+export const EFFECTIVE_DATE = '25-12-2026';
 
 // English SOURCE. Tokens in {braces} are filled at runtime (see `fill`).
 const EN: Record<LegalKind, LegalDoc> = {
@@ -50,7 +48,7 @@ const EN: Record<LegalKind, LegalDoc> = {
           '{legalName} ("we", "us") operates the Bolcash app. This policy ' +
             "explains what personal data we handle and your rights under India's " +
             'Digital Personal Data Protection Act, 2023 (DPDP Act).',
-          'Registered address: {address}. Effective date: {effectiveDate}.',
+          'Effective date: {effectiveDate}.',
         ],
       },
       {
@@ -213,7 +211,6 @@ const LEGAL_TRANSLATIONS: Partial<Record<AppLanguage, Record<LegalKind, LegalDoc
 function tokenValues(): Record<string, string> {
   return {
     legalName: COMPANY.legalName,
-    address: COMPANY.address,
     effectiveDate: EFFECTIVE_DATE,
     officerName: GRIEVANCE.officerName,
     grievanceEmail: GRIEVANCE.email,

@@ -217,11 +217,11 @@ describe('2. a Telugu-only user: first entry, reminder, daily close', () => {
 });
 
 describe('3. free export from Your data', () => {
-  it('downloads Excel and PDF with no plan, and shows the wording as a blocked draft', async () => {
+  it('downloads Excel and PDF with no plan, and shows the approved wording with no draft banner', async () => {
     useAuthStore.setState({preferredLanguage: 'te'});
     let r!: ReactTestRenderer;
     await act(async () => { r = create(<YourDataScreen />); });
-    expect(r.root.findAllByProps({testID: 'draft-banner'}).length).toBeGreaterThan(0);
+    expect(r.root.findAllByProps({testID: 'draft-banner'})).toHaveLength(0);
     const seen = visible(r).join('\n');
     expect(seen).toContain(translate('te', 'yourData.draft.keep')); // Telugu…
     expect(seen).toContain(translate('en', 'yourData.draft.keep')); // …and English

@@ -1,4 +1,5 @@
 import os
+import re
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,7 +24,29 @@ class Settings(BaseSettings):
     public_base_url: str = "http://10.0.2.2:8000"
 
     debug: bool = True
-    master_otp: str = "123456"
+
+    # Which deployment this is: dev (local), staging or production. Login codes follow
+    # it (app/otp.py), enforced in code: only production sends a real SMS, and only with
+    # SMS_PROVIDER=startmessaging; otherwise production login fails closed. Dev and
+    # staging never send one (they refuse even with SMS_PROVIDER=startmessaging).
+    app_env: str = "dev"
+    # The sender: mock (dev, staging: no SMS, the code goes to the server log and
+    # MASTER_OTP works) or startmessaging (production). Blank: startmessaging in
+    # production, mock elsewhere.
+    sms_provider: str = ""
+    startmessaging_api_key: str = ""  # production server env only
+    startmessaging_template_id: str = ""  # only if your StartMessaging account asks for one
+    # Fallback, only when StartMessaging can't send (production): MessageCentral VerifyNow
+    # (it makes and checks its own code). Both blank = no fallback. Never MSG91 or Twilio.
+    messagecentral_customer_id: str = ""
+    messagecentral_key: str = ""  # the key from its dashboard, as shown (the server Base64-encodes it)
+    # Staging's test code (e.g. 123456): only in mock mode outside production, fictional data only.
+    master_otp: str = ""
+    # Store review / owner abroad: ONE number that logs in with ONE fixed 6-digit code,
+    # no SMS. Production env only; blank both to turn it off. Rate-limited, locked and
+    # logged like any number.
+    review_login_phone: str = ""
+    review_login_code: str = ""
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
@@ -112,6 +135,21 @@ class Settings(BaseSettings):
     rate_limit_per_ip: int = 120        # general requests / window / IP
     rate_limit_per_user: int = 240      # general requests / window / account
     rate_limit_auth_per_ip: int = 15    # requests / window / IP on auth paths
+
+    @model_validator(mode="after")
+    def _login_codes(self) -> "Settings":
+        if self.app_env not in ("dev", "staging", "production"):
+            raise ValueError("APP_ENV must be 'dev', 'staging' or 'production'")
+        if not self.sms_provider:
+            self.sms_provider = "startmessaging" if self.app_env == "production" else "mock"
+        if self.sms_provider not in ("mock", "startmessaging"):
+            raise ValueError("SMS_PROVIDER must be 'mock' or 'startmessaging'")
+        if bool(self.review_login_phone) != bool(self.review_login_code):
+            raise ValueError("REVIEW_LOGIN_PHONE and REVIEW_LOGIN_CODE go together: set both or neither")
+        if self.review_login_phone and not (re.fullmatch(r"[6-9]\d{9}", self.review_login_phone)
+                                            and re.fullmatch(r"\d{6}", self.review_login_code)):
+            raise ValueError("REVIEW_LOGIN_PHONE is a 10-digit mobile and REVIEW_LOGIN_CODE a 6-digit code")
+        return self
 
     @model_validator(mode="after")
     def _production_secrets(self) -> "Settings":

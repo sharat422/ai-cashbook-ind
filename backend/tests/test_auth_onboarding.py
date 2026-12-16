@@ -1,6 +1,6 @@
 """E2E: authentication (OTP) and onboarding (business) guardrails."""
 
-from conftest import MASTER_OTP
+from conftest import TEST_OTP
 
 
 def test_health(client):
@@ -21,13 +21,13 @@ def test_otp_request_returns_verification_id(client):
     assert body["verificationId"].startswith("otp-")
 
 
-def test_login_with_master_otp_returns_token_and_user(client):
+def test_login_with_the_code_returns_token_and_user(client):
     vid = client.post(
         "/api/v1/auth/otp/request", json={"mobile": "9123456781"}
     ).json()["verificationId"]
     r = client.post(
         "/api/v1/auth/otp/verify",
-        json={"verificationId": vid, "mobile": "9123456781", "otp": MASTER_OTP},
+        json={"verificationId": vid, "mobile": "9123456781", "otp": TEST_OTP},
     )
     assert r.status_code == 200
     body = r.json()
@@ -54,7 +54,7 @@ def test_same_mobile_maps_to_same_user(client):
         ).json()["verificationId"]
         return client.post(
             "/api/v1/auth/otp/verify",
-            json={"verificationId": vid, "mobile": mobile, "otp": MASTER_OTP},
+            json={"verificationId": vid, "mobile": mobile, "otp": TEST_OTP},
         ).json()["user"]["id"]
 
     assert login("9123456783") == login("9123456783")
@@ -96,7 +96,7 @@ def _relogin(client, mobile: str) -> dict:
     ).json()["verificationId"]
     token = client.post(
         "/api/v1/auth/otp/verify",
-        json={"verificationId": vid, "mobile": mobile, "otp": MASTER_OTP},
+        json={"verificationId": vid, "mobile": mobile, "otp": TEST_OTP},
     ).json()["token"]
     return {"Authorization": f"Bearer {token}"}
 

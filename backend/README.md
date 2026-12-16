@@ -36,10 +36,16 @@ In the app's root `.env`, set `API_BASE_URL`:
 Rebuild the app after changing its `.env` (react-native-config inlines at build time).
 
 ## Auth & dev login
-1. `POST /api/v1/auth/otp/request { mobile }` → `{ verificationId, mobile }`. In
-   `DEBUG=true` the real OTP is printed to the server log.
+1. `POST /api/v1/auth/otp/request { mobile }` → `{ verificationId, mobile }`. The
+   code goes by SMS through StartMessaging (`SMS_PROVIDER=startmessaging`,
+   `STARTMESSAGING_API_KEY`; MessageCentral if it can't send), only with
+   `APP_ENV=production`. With `SMS_PROVIDER=mock` (dev/staging, `DEBUG=true`) no SMS:
+   the code goes to the server log. Any other mix sends nothing (fails closed).
 2. `POST /api/v1/auth/otp/verify { verificationId, mobile, otp }` → `{ token, user }`.
-   In debug, the master OTP **`123456`** is always accepted — matches the app's hint.
+   3 tries per code, 10 minutes, 3 codes per number per 5 minutes, 20 per IP per
+   10 minutes, 6 wrong tries lock the number for 30 minutes. Only the provider's
+   check logs in; with `SMS_PROVIDER=mock` only (staging, local), `MASTER_OTP` for
+   a code just asked for. `REVIEW_LOGIN_PHONE` logs in only with `REVIEW_LOGIN_CODE`.
 3. `POST /api/v1/businesses` (Bearer token) creates the business; afterwards all
    data endpoints resolve that business from the token.
 
