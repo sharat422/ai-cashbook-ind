@@ -28,4 +28,4 @@ jobs:
         if: env.SECRET != ''
         run: |
           curl -fsS --max-time 120 -X POST -H "X-Cron-Secret: $SECRET" \
-            https://ai-cashbook-ind.onrender.com/api/v1/cron/statement-schedules
+            https://smart-cashbook-api-prod.onrender.com/api/v1/cron/statement-schedules
