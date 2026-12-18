@@ -319,6 +319,22 @@ class LedgerEntry(Base):
     __table_args__ = (Index("uq_ledger_client", "customer_id", "client_id", unique=True),)
 
 
+class GstStockLine(Base):
+    """Tracked GST line, including the intended source of a draft. No historical backfill."""
+
+    __tablename__ = "gst_stock_lines"
+    __table_args__ = (UniqueConstraint("entry_id", "position"),)
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
+    entry_id: Mapped[str] = mapped_column(ForeignKey("ledger_entries.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(Integer)
+    item_id: Mapped[str] = mapped_column(String(40), index=True)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3))
+    uqc: Mapped[str] = mapped_column(String(3))
+    location: Mapped[str] = mapped_column(String(10))
+    van_user_id: Mapped[str | None] = mapped_column(String(40))
+
+
 class GstInvoiceLine(Base):
     """One item on a GST invoice that has several. Same column names as the
     entry's own line fields, so reports read either the same way."""

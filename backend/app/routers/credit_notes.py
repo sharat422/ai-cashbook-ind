@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import gst
+from .. import gst, gst_stock
 from ..calc import recompute_customer
 from ..database import get_db
 from ..deps import require
@@ -96,6 +96,7 @@ def create_credit_note(
     db: Session = Depends(get_db),
 ) -> dict:
     """Issue a credit note against one GST invoice."""
+    gst_stock.lock(db, business)
     done = db.scalars(select(CreditNote).where(CreditNote.business_id == business.id,
                                                CreditNote.client_id == body.client_id)).first()
     if done is not None:  # a retry of the same note
@@ -161,6 +162,8 @@ def create_credit_note(
     db.add(pay)
     db.flush()
     n.ledger_entry_id = pay.id
+    if body.reason == "return":
+        gst_stock.restore(db, business, user, inv, day, position=body.line or 1, quantity=body.quantity)
     recompute_customer(db, cust)
     db.commit()
     return credit_note_dto(n)

@@ -83,6 +83,7 @@ test('two items: both sent, the amount is their sum, the split is per item', asy
     expect(mockMutate).toHaveBeenCalledTimes(1);
     const sent = mockMutate.mock.calls[0][0];
     expect(sent.amount).toBe(1200);
+    expect(sent.gst.location).toBe('godown');
     expect(sent.gst.lines).toEqual([
       {amount: '1000', rate: '18', hsn: '1006', quantity: '10', uqc: 'BAG'},
       {amount: '200', rate: '18', hsn: '3401', quantity: '4', uqc: 'PCS', item_id: 'soap'}, // picked: its name goes on the invoice

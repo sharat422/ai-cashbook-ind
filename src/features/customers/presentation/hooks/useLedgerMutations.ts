@@ -35,9 +35,20 @@ export function useLedgerMutations(customerId: string) {
     queryClient.invalidateQueries({queryKey: [BILLS_KEY, customerId]});
   };
 
+  const refreshInvoice = () => {
+    invalidate();
+    queryClient.invalidateQueries({queryKey: ['stock']});
+  };
+
   const addCredit = useMutation<LedgerEntry, Error, EntryInput>({
     mutationFn: input => ledgerUseCases.addCredit(customerId, input),
-    onSuccess: invalidate,
+    onSuccess: (entry, input) => {
+      if (input.gst && entry.syncStatus !== 'pending') {
+        refreshInvoice();
+      } else {
+        invalidate();
+      }
+    },
   });
 
   const receivePayment = useMutation<LedgerEntry, Error, EntryInput>({
@@ -49,10 +60,10 @@ export function useLedgerMutations(customerId: string) {
   });
 
   const issueInvoice = useMutation<LedgerEntry, Error, string>({
-    mutationFn: entryId => ledgerRemote.issue(customerId, entryId), onSuccess: invalidate,
+    mutationFn: entryId => ledgerRemote.issue(customerId, entryId), onSuccess: refreshInvoice,
   });
   const cancelInvoice = useMutation<LedgerEntry, Error, string>({
-    mutationFn: entryId => ledgerRemote.cancel(customerId, entryId), onSuccess: invalidate,
+    mutationFn: entryId => ledgerRemote.cancel(customerId, entryId), onSuccess: refreshInvoice,
   });
   const deleteDraft = useMutation<void, Error, string>({
     mutationFn: entryId => ledgerRemote.deleteDraft(customerId, entryId), onSuccess: invalidate,

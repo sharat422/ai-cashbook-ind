@@ -28,3 +28,14 @@ test('queues a network failure but surfaces validation failures', async () => {
   await expect(ledgerRepository.addEntry('customer', entry)).rejects.toThrow('Invalid amount');
   expect(usePendingLedgerStore.getState().entries).toHaveLength(1);
 });
+
+test('offline GST retains the item, van and retry key in the ledger queue', async () => {
+  const gst = {rate: '18', hsn: '3401', itemId: 'soap', quantity: '10', uqc: 'PCS',
+    priceIncludesGst: false, location: 'van' as const, vanUserId: 'rep'};
+  (ledgerRemote.add as jest.Mock).mockRejectedValueOnce(new NetworkError('offline'));
+  const saved = await ledgerRepository.addEntry('customer', {...entry, gst});
+  const [pending] = usePendingLedgerStore.getState().entries;
+  expect(pending.draft.gst).toEqual(gst);
+  expect(pending.localId).toBe(saved.id);
+  expect(ledgerRemote.add).toHaveBeenCalledWith('customer', expect.objectContaining({gst}), pending.localId);
+});

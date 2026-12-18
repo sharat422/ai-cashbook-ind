@@ -2,7 +2,7 @@ import json
 import logging
 import re
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from fastapi import Request, APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..discards import refuse_if_discarded
 from ..names import contains
-from .. import allocation, gst
-from ..calc import recompute_customer
+from .. import allocation, gst, gst_stock
+from ..config import settings
+from ..calc import recompute_customer, today_iso
 from ..crypto import blind_index
 from ..database import get_db
 from ..errors import AppError
@@ -53,6 +54,9 @@ def _read_lines(lines: str | None, **one) -> list[dict]:
         raw = None
     if not isinstance(raw, list) or not all(isinstance(x, dict) for x in raw):
         raise HTTPException(422, "The invoice items couldn't be read. Please try again.")
+    if (settings.gst_stock_enabled and one.get("item_id")
+            and (not raw or raw[0].get("item_id") != one["item_id"])):
+        raise HTTPException(422, "The first invoice item does not match.")
     return raw
 
 
@@ -315,6 +319,9 @@ def delete_customer(
     db: Session = Depends(get_db),
 ) -> None:
     customer = _owned_customer(db, business, customer_id)
+    from ..models import GstStockLine
+    if db.scalar(select(GstStockLine.id).join(LedgerEntry).where(LedgerEntry.customer_id == customer.id)):
+        raise HTTPException(409, "This customer has stock-linked GST documents.")
     # Explicit: SQLite doesn't enforce ON DELETE CASCADE.
     db.query(Visit).filter(Visit.customer_id == customer_id).delete(synchronize_session=False)
     for model in (StatementLink, StatementEvent):  # explicit for SQLite
@@ -526,6 +533,10 @@ def list_business_ledger(
     return [{**ledger_dto(e), "customer_name": name} for e, name in db.execute(q).all()]
 
 
+async def _invoice_fields(request: Request):
+    return set(await request.form())
+
+
 @router.post("/customers/{customer_id}/ledger")
 def add_ledger_entry(
     customer_id: str,
@@ -545,6 +556,9 @@ def add_ledger_entry(
     hsn_code: str | None = Form(None),
     quantity: str | None = Form(None),  # GST invoice: quantity and unit (UQC), both required
     uqc: str | None = Form(None),
+    location: str | None = Form(None),
+    van_user_id: str | None = Form(None),
+    fields: set[str] = Depends(_invoice_fields),
     item_id: str | None = Form(None),  # the catalogue product: its name goes on the invoice
     # Several items: a JSON list of {amount, rate, hsn, quantity, uqc, item_id} (then the
     # single-item fields above are ignored, and `amount` is their sum).
@@ -584,7 +598,10 @@ def add_ledger_entry(
                                                          utr_rule=utr_rule)
     utr_missing = type == "payment" and payment_method == "upi" and reference_number is None
     tax: dict = {}
+    if settings.gst_stock_enabled and item_id and not (gst_rate or lines):
+        raise HTTPException(422, "A catalogue item requires GST invoice details.")
     if gst_rate not in (None, "") or lines:
+        gst_stock.lock(db, business)
         if type != "credit":
             raise HTTPException(422, "GST applies to a sale (credit), not a payment.")
         raw = _read_lines(lines, amount=amount, rate=gst_rate, hsn=hsn_code, quantity=quantity, uqc=uqc,
@@ -652,7 +669,7 @@ def add_ledger_entry(
         utr_missing=utr_missing or None,
         salesman_id=user.id,
         beat_id=beat_id or None,
-        attachment_url=save_upload(attachment),
+        attachment_url=None if tax else save_upload(attachment),
         **(_gst_columns(tax) if tax else {}),
         gst_lines=_line_rows(tax) if tax else [],
         gst_status="draft" if draft else None,
@@ -668,6 +685,10 @@ def add_ledger_entry(
         return ledger_dto(existing)
     if issued is not None:
         issued.ledger_entry_id = row.id
+    if tax:
+        gst_stock.prepare(db, business, user, membership[1], row, raw, tax, location, van_user_id, fields)
+        if issued:
+            gst_stock.issue(db, business, user, membership[1], row)
     if wanted:
         for bill_id, p in _allocate(before, wanted):
             db.add(PaymentAllocation(business_id=business.id, customer_id=customer.id, payment_id=row.id,
@@ -675,7 +696,7 @@ def add_ledger_entry(
         db.flush()
     if paid_now:  # the same sale, paid on the spot: one payment for the invoice total
         db.add(LedgerEntry(customer_id=customer_id, type="payment", amount=row.amount, date=date,
-                           payment_method="cash", client_id=f"{client_id}:paid"[:80], salesman_id=user.id,
+                           payment_method="cash", client_id=f"gst-paid:{row.id}", salesman_id=user.id,
                            beat_id=beat_id or None, paid_entry_id=row.id))
         db.flush()
     if utr_hash:
@@ -687,6 +708,9 @@ def add_ledger_entry(
             _refuse_duplicate_utr(db, business, utr_hash)
             raise
     recompute_customer(db, customer)
+    if tax and attachment:
+        # Do not persist a document for an invoice rejected during posting.
+        row.attachment_url = save_upload(attachment)
     db.commit()
     db.refresh(row)
     saved = _with_bills(_bill_view(db, business, customer), row) if row.type == "payment" else ledger_dto(row)
@@ -720,12 +744,17 @@ def _locked(entry: LedgerEntry) -> HTTPException:
 def edit_draft(
     customer_id: str,
     entry_id: str,
+    user: User = Depends(get_current_user),
+    membership: tuple[Business, str] = Depends(get_current_membership),
     amount: float = Form(...),
     date: str = Form(...),
     gst_rate: str | None = Form(None),
     hsn_code: str = Form(""),
     quantity: str | None = Form(None),
     uqc: str | None = Form(None),
+    location: str | None = Form(None),
+    van_user_id: str | None = Form(None),
+    fields: set[str] = Depends(_invoice_fields),
     item_id: str | None = Form(None),
     lines: str | None = Form(None),  # several items, as when adding
     customer_gstin: str | None = Form(None),
@@ -736,6 +765,7 @@ def edit_draft(
     db: Session = Depends(get_db),
 ) -> dict:
     """Change a draft GST invoice freely. An issued one is locked (422)."""
+    gst_stock.lock(db, business)
     entry, _customer = _gst_entry(db, business, customer_id, entry_id)
     if entry.gst_status != "draft":
         raise _locked(entry)
@@ -751,6 +781,7 @@ def edit_draft(
         setattr(entry, k, v)
     entry.gst_lines = _line_rows(tax)
     entry.amount, entry.date, entry.notes = float(tax["total"]), date, notes
+    gst_stock.prepare(db, business, user, membership[1], entry, raw, tax, location, van_user_id, fields)
     db.commit()
     db.refresh(entry)
     return ledger_dto(entry)
@@ -765,9 +796,12 @@ def delete_draft(
 ) -> None:
     """Delete a draft: it never had a number, so it leaves no trace in Table 13.
     An issued invoice is never deleted (cancel it instead)."""
+    gst_stock.lock(db, business)
     entry, _customer = _gst_entry(db, business, customer_id, entry_id)
     if entry.gst_status != "draft":
         raise _locked(entry)
+    for line in gst_stock.links(db, entry):
+        db.delete(line)
     db.delete(entry)
     db.commit()
 
@@ -834,11 +868,14 @@ def invoice_pdf(
 def issue_draft(
     customer_id: str,
     entry_id: str,
+    user: User = Depends(get_current_user),
+    membership: tuple[Business, str] = Depends(get_current_membership),
     business: Business = Depends(require(ENTRY_CREATE)),
     db: Session = Depends(get_db),
 ) -> dict:
     """Give a draft the next consecutive invoice number (the same allocation as
     a sale entered directly) and lock it. Issuing twice changes nothing."""
+    gst_stock.lock(db, business)
     entry, customer = _gst_entry(db, business, customer_id, entry_id)
     if entry.gst_status != "draft":
         if entry.gst_status is None and entry.gst_rate is not None:
@@ -851,6 +888,7 @@ def issue_draft(
         return ledger_dto(db.get(LedgerEntry, entry_id))
     issued.ledger_entry_id = entry.id
     entry.invoice_number, entry.gst_status = issued.number, None
+    gst_stock.issue(db, business, user, membership[1], entry)
     db.flush()  # the recompute below reads the new status
     recompute_customer(db, customer)
     db.commit()
@@ -862,12 +900,14 @@ def issue_draft(
 def cancel_invoice(
     customer_id: str,
     entry_id: str,
+    user: User = Depends(get_current_user),
     business: Business = Depends(require(ENTRY_EDIT)),
     db: Session = Depends(get_db),
 ) -> dict:
     """Cancel an issued GST invoice: it leaves the books and the exports, its
     number stays in Table 13 as cancelled and is never reused. A cash sale's
     payment goes with it. Refused once it has credit notes."""
+    gst_stock.lock(db, business)
     entry, customer = _gst_entry(db, business, customer_id, entry_id)
     if entry.gst_rate is None or entry.gst_status == "draft":
         raise HTTPException(422, "Only an issued GST invoice can be cancelled; delete a draft instead.")
@@ -875,6 +915,7 @@ def cancel_invoice(
         return ledger_dto(entry)
     if db.scalars(select(CreditNote.id).where(CreditNote.invoice_entry_id == entry.id)).first():
         raise HTTPException(422, "This invoice has credit notes, so it can't be cancelled.")
+    gst_stock.restore(db, business, user, entry, today_iso())
     entry.gst_status = "cancelled"
     for paid in db.scalars(select(LedgerEntry).where(LedgerEntry.paid_entry_id == entry.id)):
         paid.gst_status = "cancelled"

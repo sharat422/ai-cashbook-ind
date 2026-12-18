@@ -153,6 +153,9 @@ export interface LedgerEntryDraft {
 }
 
 export interface GstInvoiceInput {
+  /** Captured with the offline draft so a replay cannot select a different source. */
+  location?: 'godown' | 'van';
+  vanUserId?: string;
   rate: string;
   hsn: string;
   /** The catalogue product picked: the server puts its name on the invoice. */

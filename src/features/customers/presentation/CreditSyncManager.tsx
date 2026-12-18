@@ -28,6 +28,9 @@ export function CreditSyncManager(): null {
       const editsMoved = await syncCustomerEdits();
       if (touched.length > 0 || limitsMoved || editsMoved > 0) {
         queryClient.invalidateQueries({queryKey: [CUSTOMERS_KEY]});
+        if (touched.length) {
+          queryClient.invalidateQueries({queryKey: ['stock']});
+        }
         touched.forEach(id =>
           queryClient.invalidateQueries({queryKey: [LEDGER_KEY, id]}),
         );

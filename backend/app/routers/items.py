@@ -8,7 +8,7 @@ from ..database import get_db
 from ..deps import get_current_membership, require
 from ..ledger_import import ImportFileError
 from ..rbac import DATA_VIEW, SETTINGS_MANAGE
-from ..models import Business, Item, SchemeItem, StockMove, User
+from ..models import Business, GstStockLine, Item, SchemeItem, StockMove, User
 from ..security import get_current_user
 from ..serializers import item_dto
 from ..validation import _reject
@@ -149,6 +149,10 @@ def update_item(
     values.pop("stock_qty")  # stock is the move ledger's; see app/stock.py
     if item.stock_qty:
         values["track_stock"] = True
+    if (values["type"] != "product" or not values["track_stock"]
+            or gst.uqc_for_unit(values["unit"]) != gst.uqc_for_unit(item.unit)):
+        if db.query(GstStockLine).filter_by(item_id=item.id).first():
+            raise HTTPException(409, "Keep the stock unit and tracking for linked GST invoices.")
     item_import.record_rate_change(db, business, user, item, values["gst_rate"])
     for key, value in values.items():
         setattr(item, key, value)
@@ -164,6 +168,8 @@ def delete_item(
     db: Session = Depends(get_db),
 ) -> None:
     item = _owned_item(db, business, item_id)
+    if db.query(GstStockLine).filter_by(item_id=item.id).first():
+        raise HTTPException(409, "This product is linked to a GST invoice.")
     # Explicit for SQLite, which doesn't enforce the cascade.
     db.query(StockMove).filter(StockMove.item_id == item.id).delete(synchronize_session=False)
     db.query(SchemeItem).filter(SchemeItem.item_id == item.id).delete(synchronize_session=False)

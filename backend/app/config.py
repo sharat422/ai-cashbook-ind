@@ -23,6 +23,7 @@ class Settings(BaseSettings):
 
     public_base_url: str = "http://10.0.2.2:8000"
 
+    gst_stock_enabled: bool = False
     debug: bool = True
 
     # Which deployment this is: dev (local), staging or production. Login codes follow

@@ -61,6 +61,8 @@ export function AddCreditScreen({
   const [restored, setRestored] = useState(false);
   const [success, setSuccess] = useState(false);
   // GST invoice: only for a GST-registered business; null = a plain credit.
+  const source = useAuthStore(s => s.business?.role === 'staff' ? 'van' as const : 'godown' as const);
+  const userId = useAuthStore(s => s.user?.id);
   const gstRegistered = useAuthStore(s => s.business?.gstRegistered ?? false);
   const hasSellerGstin = useAuthStore(s => !!s.business?.gstin);
   const [gst, setGst] = useState<GstForm | null>(null);
@@ -137,6 +139,8 @@ export function AddCreditScreen({
           rate: gst.rate,
           hsn: gst.hsn,
           itemId: gst.itemId ?? undefined,
+          location: gst.itemId || extra.some(l => l.itemId) ? source : undefined,
+          vanUserId: source === 'van' ? userId : undefined,
           quantity: gst.quantity,
           uqc: gst.uqc ?? '',
           priceIncludesGst: gst.priceIncludesGst,

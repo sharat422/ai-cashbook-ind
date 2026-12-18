@@ -660,6 +660,8 @@ def reverse(db: Session, business: Business, user: User, role: str, move_id: str
     first = db.get(StockMove, move_id)
     if first is None or first.business_id != business.id:
         raise _reject("Stock entry not found", status.HTTP_404_NOT_FOUND)
+    if (first.group_id or "").startswith("gst:"):
+        raise _reject("Reverse this movement through its GST invoice or credit note.")
     if first.kind == "count":
         raise _reject("A count can't be reversed; record a new count instead.")
     if first.reverses_id is not None:
