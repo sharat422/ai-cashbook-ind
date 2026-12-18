@@ -1,11 +1,15 @@
+jest.mock('react-native-fs', () => ({CachesDirectoryPath: '/cache', unlink: jest.fn(async () => {}), mkdir: jest.fn(), writeFile: jest.fn()}));
+jest.mock('react-native-share', () => ({open: jest.fn()}));
 /**
  * Tapping an income or expense (Recent activity or Transaction history) opens
  * its details: amount, type, category, paid to, date, full notes, sync state
  * and the attached bill photo (a PDF gets "Open file").
  */
+import RNFS from 'react-native-fs';
+import Share from 'react-native-share';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import React from 'react';
-import {Alert, Image, Text} from 'react-native';
+import {Alert, Image, NativeModules, Text} from 'react-native';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 
 import type {EntryDetail} from '@features/transactions/domain/entities';
@@ -32,7 +36,7 @@ const texts = (r: ReactTestRenderer) => r.root.findAllByType(Text).map(n => [n.p
 const nav = {navigate: jest.fn(), goBack: jest.fn()};
 
 async function show(entry: EntryDetail, role: 'owner' | 'staff' | 'accountant' = 'owner'): Promise<ReactTestRenderer> {
-  useAuthStore.setState({business: {role}} as never);
+  useAuthStore.setState({token: 'synthetic', business: {role, id: 'shop'}} as never);
   let r!: ReactTestRenderer;
   await act(async () => {
     const props = {route: {params: {entry}}, navigation: nav} as unknown as React.ComponentProps<typeof TransactionDetailScreen>;
@@ -43,6 +47,7 @@ async function show(entry: EntryDetail, role: 'owner' | 'staff' | 'accountant' =
 const button = (r: ReactTestRenderer, id: string) => r.root.findAll(n => n.props.testID === id && n.props.onPress)[0];
 
 beforeEach(() => {
+  NativeModules.PrivateReceipt = {read: jest.fn().mockResolvedValue({status: 200, data: 'QUJD'})};
   nav.navigate.mockReset();
   nav.goBack.mockReset();
   mockRemove.mockReset().mockResolvedValue(undefined);
@@ -125,17 +130,17 @@ test.each([
 
 test('an expense: every saved field, the full notes and the bill photo', async () => {
   const r = await show({kind: 'expense', amount: 800, category: 'Fuel', date: '2026-11-15', vendor: 'Indian Oil',
-    notes: 'Diesel for the van\nBill 4512', attachmentUrl: 'https://api.example.com/uploads/abc.jpg', syncStatus: 'pending'});
+    notes: 'Diesel for the van\nBill 4512', attachmentUrl: 'https://api.example.com/uploads/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg', syncStatus: 'pending'});
   const shown = texts(r);
   expect(shown).toEqual(expect.arrayContaining(['Entry details', '−₹800', 'Expense', 'Fuel', 'Indian Oil',
     'Diesel for the van\nBill 4512', 'Waiting to sync']));
-  expect(r.root.findByType(Image).props.source).toEqual({uri: 'https://api.example.com/uploads/abc.jpg'});
+  expect(r.root.findByType(Image).props.source).toEqual({uri: 'data:image/jpeg;base64,QUJD'});
   act(() => r.unmount());
 });
 
 test('an income with a PDF and no notes: "Open file", no paid-to row', async () => {
   const r = await show({kind: 'income', amount: 5000, category: 'Sales', date: '2026-11-15',
-    attachmentUrl: 'https://api.example.com/uploads/bill.pdf', syncStatus: 'synced'});
+    attachmentUrl: 'https://api.example.com/uploads/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.pdf', syncStatus: 'synced'});
   const shown = texts(r);
   expect(shown).toEqual(expect.arrayContaining(['+₹5,000', 'Income', 'Open file']));
   expect(shown).not.toContain('Vendor / Paid to');
@@ -150,5 +155,61 @@ test('tapping a history row opens that entry', async () => {
   await act(async () => { r = create(<TransactionRow tx={tx} onPress={onPress} />); });
   await act(async () => { r.root.findByProps({testID: 'tx-row-t1'}).props.onPress(); });
   expect(onPress).toHaveBeenCalledWith(tx);
+  act(() => r.unmount());
+});
+
+const remote = 'https://old.invalid/uploads/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg';
+test('reads only an opaque key at the configured origin and clears on business change', async () => {
+  const r = await show({...sale, attachmentUrl: remote});
+  expect(NativeModules.PrivateReceipt.read).toHaveBeenCalledWith(
+    'https://offline.invalid', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg', 'synthetic', 'shop');
+  expect(r.root.findByType(Image).props.source.uri).toBe('data:image/jpeg;base64,QUJD');
+  await act(async () => {useAuthStore.setState({business: {id: 'other', role: 'owner'}} as never);});
+  expect(r.root.findAllByType(Image)).toHaveLength(0);
+  act(() => r.unmount());
+});
+
+test('pending local image stays local, arbitrary remote paths never load', async () => {
+  const r = await show({...sale, syncStatus: 'pending', attachmentUri: 'file:///camera/bill.jpg'});
+  expect(r.root.findByType(Image).props.source.uri).toBe('file:///camera/bill.jpg');
+  act(() => r.unmount());
+  const bad = await show({...sale, attachmentUrl: 'https://bad.invalid/receipt.jpg'});
+  expect(bad.root.findAllByType(Image)).toHaveLength(0);
+  expect(bad.root.findAllByProps({testID: 'receipt-unavailable'}).length).toBeGreaterThan(0);
+  expect(NativeModules.PrivateReceipt.read).not.toHaveBeenCalled();
+  act(() => bad.unmount());
+});
+
+test.each([302, 403, 404, 401])('document response %i never renders bytes', async status => {
+  NativeModules.PrivateReceipt.read.mockResolvedValue({status, data: 'QUJD'});
+  const r = await show({...sale, attachmentUrl: remote});
+  expect(r.root.findAllByType(Image)).toHaveLength(0);
+  expect(r.root.findAllByProps({testID: 'receipt-unavailable'}).length).toBeGreaterThan(0);
+  if (status === 401) {expect(useAuthStore.getState().token).toBeNull();}
+  act(() => r.unmount());
+});
+
+test('logout during download discards the response', async () => {
+  let finish!: (value: unknown) => void;
+  NativeModules.PrivateReceipt.read.mockReturnValue(new Promise(resolve => {finish = resolve;}));
+  const r = await show({...sale, attachmentUrl: remote});
+  await act(async () => {
+    useAuthStore.getState().logout();
+    finish({status: 200, data: 'QUJD'});
+  });
+  expect(r.root.findAllByType(Image)).toHaveLength(0);
+  act(() => r.unmount());
+});
+
+test('PDF handoff uses a private local copy and logout purges the directory', async () => {
+  const r = await show({...sale, attachmentUrl: remote.replace('.jpg', '.pdf')});
+  await act(async () => {await button(r, 'receipt-open').props.onPress();});
+  expect(RNFS.writeFile).toHaveBeenCalledWith(expect.stringMatching(/^\/cache\/private-receipts\/\d+\.pdf$/), 'QUJD', 'base64');
+  expect(Share.open).toHaveBeenCalledWith(expect.objectContaining({
+    url: expect.stringMatching(/^file:\/\/\/cache\/private-receipts\//), type: 'application/pdf',
+  }));
+  (RNFS.unlink as jest.Mock).mockClear();
+  await act(async () => {useAuthStore.getState().logout();});
+  expect(RNFS.unlink).toHaveBeenCalledWith('/cache/private-receipts');
   act(() => r.unmount());
 });

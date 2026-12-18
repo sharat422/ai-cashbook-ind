@@ -16,7 +16,6 @@ must be provably unchanged afterwards.
 
 import uuid
 
-import pytest
 
 from conftest import today_iso, _login
 from app.security import create_access_token
@@ -180,9 +179,7 @@ def test_wellsigned_token_for_nonexistent_user_is_rejected(client):
 # --- File storage (attachments) ---------------------------------------------
 
 def test_attachment_filenames_are_unguessable(make_user, client):
-    """The only thing standing between accounts and each other's uploaded files
-    is the URL: filenames are 32-hex (128-bit) random, so they can't be
-    enumerated or guessed from a sequential/derivable id."""
+    """Random names remain defense in depth."""
     u = make_user()
     cust = add_customer(client, u.headers, full_name="Doc Owner", mobile="7000000009")
     files = {"attachment": ("receipt.jpg", b"\xff\xd8\xff\x00 pretend-jpeg", "image/jpeg")}
@@ -197,20 +194,8 @@ def test_attachment_filenames_are_unguessable(make_user, client):
     assert len(name) == 32 and all(c in "0123456789abcdef" for c in name)
 
 
-@pytest.mark.xfail(
-    reason="KNOWN GAP: /uploads is a public StaticFiles mount — uploaded "
-    "financial documents are served with NO authentication and NO ownership "
-    "check. Only mitigation is the unguessable filename. A leaked/shared/logged "
-    "URL is readable by anyone, including another tenant. Remediation: serve "
-    "attachments through an authenticated, ownership-checked route (or "
-    "expiring signed URLs) instead of a bare static mount.",
-    strict=True,
-)
 def test_uploaded_file_should_not_be_served_without_authentication(make_user, client):
-    """Encodes the DESIRED secure behaviour: fetching an upload with no token
-    should be denied. It currently succeeds (public mount), so this xfails —
-    turning it into a tracked, self-documenting gap that flips to xpass the day
-    the mount is put behind auth."""
+    """Possession of an attachment URL confers no access."""
     u = make_user()
     cust = add_customer(client, u.headers, full_name="Doc Owner 2", mobile="7000000010")
     files = {"attachment": ("receipt.jpg", b"\xff\xd8\xff\x00 pretend-jpeg", "image/jpeg")}

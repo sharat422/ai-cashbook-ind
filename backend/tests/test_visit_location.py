@@ -108,3 +108,20 @@ def test_the_distance_and_the_radius():
     assert vl.flag(at(130), None, shop)["flag"] == "elsewhere"
     assert vl.flag(at(130, acc=40), None, shop)["flag"] == "at_outlet"  # within the reading's own accuracy
     assert vl.flag(None, None, shop) is None  # saved with the setting off: no flag
+
+
+def test_equal_visit_times_follow_recording_order(make_user, client):
+    from conftest import today_iso
+
+    owner, [(uid, rep)] = _team(make_user, client, "staff")
+    shop = add_customer(client, owner.headers)["id"]
+    beat = _beat(client, owner, "North", user_id=uid, customers=[shop])
+    assert client.patch(f"{API}/businesses/me", headers=owner.headers,
+                        json={"recordVisitLocation": True}).status_code == 200
+    expected = ["timeout", "denied", "unavailable"]
+    for i, reason in enumerate(expected):
+        response = _visit(client, rep, beat["id"], shop, f"tied-{i}", locationMissing=reason,
+                          visitedAt=today_iso() + "T00:00:00+05:30", reason="stock_enough")
+        assert response.status_code == 200, response.text
+    [row] = _report(client, owner.headers).json()["salesmen"]
+    assert [item["reason"] for item in row["visitLocations"]] == expected

@@ -1,6 +1,7 @@
+import {ReceiptPreview} from './ReceiptPreview';
 import {useQueryClient} from '@tanstack/react-query';
 import React, {useState} from 'react';
-import {Alert, Image, Linking, View} from 'react-native';
+import {Alert, View} from 'react-native';
 
 import {Button, Screen, Text} from '@components/ui';
 import {usePermissions} from '@features/auth/hooks';
@@ -27,7 +28,6 @@ export function TransactionDetailScreen({navigation, route}: AppScreenProps<'Tra
   const e = route.params.entry;
   const income = e.kind === 'income';
   const file = e.attachmentUri ?? e.attachmentUrl;
-  const isPdf = !!file && /\.pdf(\?|$)/i.test(file);
   const {can} = usePermissions();
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
@@ -86,13 +86,7 @@ export function TransactionDetailScreen({navigation, route}: AppScreenProps<'Tra
         {file ? (
           <View className="rounded-2xl border border-border bg-white p-4" style={{gap: 8}}>
             <Text variant="label">{t('form.attachment')}</Text>
-            {isPdf ? (
-              <Button title={t('txDetail.openFile')} variant="secondary"
-                onPress={() => void Linking.openURL(file).catch(() => undefined)} />
-            ) : (
-              <Image testID="tx-photo" source={{uri: file}} resizeMode="contain"
-                style={{width: '100%', height: 320}} accessibilityLabel={t('form.attachment')} />
-            )}
+            <ReceiptPreview key={file} entry={e} />
           </View>
         ) : null}
         {id && (can(PERMISSIONS.ENTRY_EDIT) || can(PERMISSIONS.ENTRY_DELETE)) ? (

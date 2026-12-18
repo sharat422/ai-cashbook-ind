@@ -1,10 +1,8 @@
 import logging
-import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 
 from . import day_lock  # noqa: F401  (registers the closed-day lock on every session)
 from .config import settings
@@ -60,7 +58,7 @@ from .routers import (
     order_drafts,
 )
 from .deps import write_audit
-from .storage import UPLOAD_DIR
+from .routers import receipts
 
 logging.basicConfig(level=logging.INFO)
 
@@ -191,8 +189,7 @@ app.include_router(statements.public_router)
 # The page an email invite's link opens (AC2).
 app.include_router(team.public_router)
 
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
+app.include_router(receipts.router)
 
 
 @app.get("/")

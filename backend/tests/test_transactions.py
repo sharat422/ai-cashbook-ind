@@ -81,7 +81,7 @@ def test_pagination_cursor(user, client):
 def test_the_list_carries_each_entrys_attachment_link(user, client):
     """The app's Entry details screen shows the attached bill from the history list."""
     from conftest import today_iso
-    r = client.post("/api/v1/expenses", headers=user.headers, files={"attachment": ("bill.png", b"\x89PNG fake", "image/png")},
+    r = client.post("/api/v1/expenses", headers=user.headers, files={"attachment": ("bill.png", b"\x89PNG\r\n\x1a\n fake", "image/png")},
                     data={"amount": "90", "category": "Fuel", "date": today_iso(), "client_id": "with-photo", "vendor": "HP"})
     assert r.status_code == 200, r.text
     items = client.get("/api/v1/transactions", headers=user.headers).json()["items"]

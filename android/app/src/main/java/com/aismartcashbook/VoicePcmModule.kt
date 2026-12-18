@@ -11,7 +11,7 @@ import com.facebook.react.uimanager.ViewManager
 
 class VoicePcmPackage : ReactPackage {
   override fun createNativeModules(context: ReactApplicationContext): List<NativeModule> =
-    listOf(VoicePcmModule(context))
+    listOf(VoicePcmModule(context), PrivateReceiptModule(context))
   override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()
 }
 
