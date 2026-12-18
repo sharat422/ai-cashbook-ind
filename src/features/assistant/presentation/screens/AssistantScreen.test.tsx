@@ -207,7 +207,7 @@ it('shows the date range and opens the customer from View details', async () => 
   expect(navigation.navigate).toHaveBeenCalledWith('CustomerProfile', {customer});
 });
 
-it('shows a from-to range and opens a list screen directly', () => {
+it('shows a from-to range and opens a list screen directly', async () => {
   const tree = render();
   askAndAnswer(tree, {
     ...ANSWER,
@@ -215,7 +215,7 @@ it('shows a from-to range and opens a list screen directly', () => {
     viewDetails: {screen: 'TransactionHistory'},
   });
   expect(byTestId(tree, 'answer-period').props.children).toBe('01 Oct 2026 – 31 Oct 2026');
-  act(() => button(tree, 'View details').props.onPress());
+  await act(async () => { await button(tree, 'View details').props.onPress(); });
   expect(navigation.navigate).toHaveBeenCalledWith('TransactionHistory');
 });
 
@@ -256,14 +256,14 @@ it('a rate limit shows the polite server message, not an error dump', () => {
   expect(shown.some(c => c.startsWith('Sorry'))).toBe(false);
 });
 
-it('asks in the app language (Telugu)', () => {
+it('asks in the app language (Telugu)', async () => {
   const {useAuthStore} = require('@store/auth.store');
-  act(() => useAuthStore.getState().setPreferredLanguage('te'));
+  await act(async () => { await useAuthStore.getState().setPreferredLanguage('te'); });
   const tree = render();
   act(() => mockVoice.options.onComplete('నా మొత్తం బాకీ ఎంత'));
   act(() => byTestId(tree, 'send-button').props.onPress());
   expect(mockMutate.mock.calls.at(-1)[0].languageHint).toBe('te');
-  act(() => useAuthStore.getState().setPreferredLanguage('en'));
+  await act(async () => { await useAuthStore.getState().setPreferredLanguage('en'); });
 });
 
 

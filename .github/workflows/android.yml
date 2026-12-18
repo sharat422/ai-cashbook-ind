@@ -77,15 +77,17 @@ jobs:
       - name: Create build environment
         shell: bash
         run: |
-          if [[ "${{ inputs.backend }}" == "production" ]]; then
-            api_url="$PRODUCTION_API_URL"
-          else
-            api_url="$STAGING_API_URL"
+          if [[ "${{ inputs.release }}" == "true" && "${{ inputs.backend }}" != "production" ]]; then
+            echo "Signed Play builds require the production backend." >&2
+            exit 1
           fi
-
-          cp .env.example .env
-          sed -i "s|^API_BASE_URL=.*|API_BASE_URL=$api_url|" .env
-          echo "Building against $api_url"
+          if [[ "${{ inputs.backend }}" == "production" ]]; then
+            export RELEASE_TARGET=production API_BASE_URL="$PRODUCTION_API_URL"
+          else
+            export RELEASE_TARGET=staging API_BASE_URL="$STAGING_API_URL"
+          fi
+          node scripts/release-env.cjs --seed
+          echo "RELEASE_TARGET=$RELEASE_TARGET" >> "$GITHUB_ENV"
 
       - name: Prepare Gradle wrapper
         run: chmod +x android/gradlew

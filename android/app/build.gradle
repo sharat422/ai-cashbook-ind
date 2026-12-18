@@ -144,6 +144,15 @@ android {
 // Fail a Play-bound AAB build if the real upload key is missing, instead of
 // silently debug-signing. assembleRelease (the staging QA APK) stays debug-signable.
 gradle.taskGraph.whenReady { graph ->
+    if (graph.allTasks.any { it.project == project && it.name.contains('Release') }) {
+        if (System.getProperty('ENVFILE') || project.hasProperty('defaultEnvFile')) {
+            throw new GradleException("Use the root .env for releases")
+        }
+        project.exec {
+            workingDir rootProject.projectDir.parentFile
+            commandLine 'node', 'scripts/release-env.cjs'
+        }
+    }
     if (graph.allTasks.any { it.name == 'bundleRelease' } && !hasReleaseKeystore) {
         throw new GradleException(
             "bundleRelease needs android/keystore.properties (release upload key). " +

@@ -10,7 +10,7 @@ import {RootNavigator} from './RootNavigator';
 let mockStatus = 'unauthenticated';
 let mockBusiness: {id: string} | null = {id: 'b1'};
 jest.mock('@react-navigation/native', () => ({
-  NavigationContainer: ({children}: {children: React.ReactNode}) => children,
+  NavigationContainer: require('react').forwardRef(({children}: {children: React.ReactNode}, _ref: unknown) => children),
   NavigationIndependentTree: ({children}: {children: React.ReactNode}) => children,
   createNavigationContainerRef: () => ({isReady: () => false, navigate: () => undefined}),
 }));

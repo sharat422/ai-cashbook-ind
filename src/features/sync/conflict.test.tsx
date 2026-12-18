@@ -44,12 +44,18 @@ function renderScreen(): ReactTestRenderer {
       </QueryClientProvider>,
     );
   });
+  mounted.push(r);
   return r;
 }
 const text = (r: ReactTestRenderer, id: string) =>
   ([] as unknown[]).concat(r.root.findByProps({testID: id}).findByType(Text).props.children).join('');
 const buttons = (r: ReactTestRenderer) =>
   [...new Set(r.root.findAll(n => n.props.testID === 'keep-mine' || n.props.testID === 'keep-theirs').map(n => n.props.testID))];
+
+const mounted: ReactTestRenderer[] = [];
+afterEach(() => {
+  act(() => mounted.splice(0).forEach(tree => tree.unmount()));
+});
 
 beforeEach(() => {
   jest.clearAllMocks();

@@ -198,6 +198,12 @@ never silently emit a debug-signed bundle). Auto-publish to a Play track is a co
 
 ### Locally (if you have the Android SDK)
 
+Follow [the pilot release checklist](PILOT_RELEASE_CHECKLIST.md) before packaging.
+In a clean checkout set RELEASE_TARGET and API_BASE_URL explicitly, then run
+`node scripts/release-env.cjs --seed` from the repository root. This replaces .env.
+The release guard defaults to production and rejects a missing or mismatched origin.
+Use RELEASE_TARGET=staging only for internal QA and keep it set for Gradle.
+
 ```bash
 # with android/keystore.properties present:
 cd android
@@ -227,4 +233,4 @@ the key you sign AABs with before upload).
 - **Back it up** to two separate secure places (encrypted USB + password manager). Losing the
   upload key means a slow Play-support key-reset.
 - The 4 CI values go into a Codemagic **Secure env group** named `android_release_keystore`
-  (see the table above) — read them with `cat ~/.bolcash-secrets/upload-key.env`.
+  (see the table above). Transfer them through the approved secret manager without printing them.

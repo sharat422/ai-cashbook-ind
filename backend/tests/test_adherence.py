@@ -108,3 +108,26 @@ def test_retailer_refused_is_counted_as_its_own_reason(make_user, client):
     x = load_workbook(io.BytesIO(client.get(f"{API}/reports/beat-adherence.xlsx", headers=owner.headers).content))
     rows = [r[1:] for r in x["Reasons"].iter_rows(min_row=2, values_only=True)]
     assert ("Not visited", "Retailer refused", 1) in rows and ("Visited, no order", "Retailer refused", 1) in rows
+
+
+def test_exact_visit_ties_agree_across_beat_and_report(make_user, client):
+    from app.database import SessionLocal
+    from app.models import Visit
+
+    owner, [(uid, rep)] = _team(make_user, client, "staff")
+    cid = add_customer(client, owner.headers, full_name="Tie shop")["id"]
+    beat = _beat(client, owner, "Tie route", user_id=uid, customers=[cid], weekdays=TODAY)
+    _visit(client, rep, beat["id"], cid, "tie-first", "visited_ordered")
+    _visit(client, rep, beat["id"], cid, "tie-second", "not_visited", "shop_closed")
+    with SessionLocal() as db:
+        rows = db.query(Visit).filter_by(beat_id=beat["id"]).all()
+        assert len(rows) == 2
+        for v in rows:
+            # Reverse insertion order for the final tie break.
+            v.id = ("z" if v.outcome == "visited_ordered" else "a") + v.id[1:]
+            v.visited_at = today_iso() + "T00:00:00+05:30"
+            v.created_at = "2026-01-01T00:00:00+00:00"
+        db.commit()
+    [route] = client.get(f"{API}/beats/today", headers=rep).json()
+    person = next(s for s in _report(client, owner.headers)["salesmen"] if s["userId"] == uid)
+    assert _rates(route["progress"]) == _rates(person["thisWeek"]) == (1, 1, 1, "100", "100", "100")

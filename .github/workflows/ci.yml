@@ -35,6 +35,9 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci
 
+      - name: Verify release environment policy
+        run: node scripts/check-release.cjs
+
       - name: Type-check
         run: npm run tsc
 
@@ -45,7 +48,7 @@ jobs:
         run: npm run i18n:check
 
   lint:
-    name: ESLint (temporary non-blocking)
+    name: ESLint
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -60,11 +63,7 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci
 
-      # The repository has known lint errors. continue-on-error is on the STEP,
-      # not the job, so problems still show as annotations but the check itself
-      # reports success and doesn't block deploys. Remove it once lint is clean.
       - name: Run ESLint
-        continue-on-error: true
         run: npm run lint
 
   backend:

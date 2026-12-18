@@ -130,6 +130,11 @@ const pressText = (r: ReactTestRenderer, label: string) => {
 
 const nav = {navigate: jest.fn(), goBack: jest.fn(), setOptions: jest.fn()} as any;
 
+const mounted: ReactTestRenderer[] = [];
+afterEach(() => {
+  act(() => mounted.splice(0).forEach(tree => tree.unmount()));
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   useAuthStore.setState({preferredLanguage: 'en', business: null});
@@ -154,7 +159,7 @@ describe('1. switching to Telugu changes entry, statement and error screens', ()
     const after = visible(r);
     expect(englishOnly(after)).toEqual([]);
     expect(after.some(s => TELUGU.test(s))).toBe(true);
-    act(() => r.unmount());
+    mounted.push(r);
   });
 
   it('server and network errors read in Telugu (the English detail is kept for logs)', () => {
@@ -177,6 +182,7 @@ describe('2. a Telugu-only user: first entry, reminder, daily close', () => {
   it('makes a first entry without seeing English', async () => {
     let r!: ReactTestRenderer;
     await act(async () => { r = create(<QuickAddScreen navigation={nav} route={{params: {type: 'expense'}} as any} />); });
+    mounted.push(r);
     await pressText(r, translate('te', 'txn.saveExpense')); // no amount yet
     expect(englishOnly(visible(r))).toEqual([]);
     expect(visible(r)).toContain(translate('te', 'errors.amountRequired'));
@@ -197,6 +203,7 @@ describe('2. a Telugu-only user: first entry, reminder, daily close', () => {
       </QueryClientProvider>);
     });
     expect(englishOnly(visible(r))).toEqual([]);
+    mounted.push(r);
     await pressText(r, translate('te', 'reminders.send', {channel: translate('te', 'reminders.channel.whatsapp')}));
     const sent = mockDispatch.mock.calls[0][0] as {message: string};
     expect(sent.message).toMatch(TELUGU); // the customer gets Telugu too
@@ -208,6 +215,7 @@ describe('2. a Telugu-only user: first entry, reminder, daily close', () => {
   it('does the daily close in Telugu', async () => {
     let r!: ReactTestRenderer;
     await act(async () => { r = create(<DailyCloseScreen navigation={nav} route={{params: {}} as any} />); });
+    mounted.push(r);
     const seen = visible(r);
     expect(englishOnly(seen)).toEqual([]);
     expect(seen).toContain(translate('te', 'close.difference'));
@@ -221,6 +229,7 @@ describe('3. free export from Your data', () => {
     useAuthStore.setState({preferredLanguage: 'te'});
     let r!: ReactTestRenderer;
     await act(async () => { r = create(<YourDataScreen />); });
+    mounted.push(r);
     expect(r.root.findAllByProps({testID: 'draft-banner'})).toHaveLength(0);
     const seen = visible(r).join('\n');
     expect(seen).toContain(translate('te', 'yourData.draft.keep')); // Telugu…

@@ -1,4 +1,5 @@
 import RNConfig from 'react-native-config';
+import release from './release.json';
 
 /**
  * Typed, validated access to environment variables (loaded by
@@ -10,6 +11,8 @@ import RNConfig from 'react-native-config';
 const Config = RNConfig as Record<string, string | undefined>;
 
 const MOBILE_SECRET_KEYS = new Set([
+  'STARTMESSAGING_API_KEY', 'MESSAGECENTRAL_KEY', 'FCM_SERVICE_ACCOUNT',
+  'APP_ENCRYPTION_KEY', 'META_MODEL_API_KEY', 'WHATSAPP_APP_SECRET',
   'OPENAI_API_KEY',
   'ANTHROPIC_API_KEY',
   'JWT_SECRET',
@@ -32,6 +35,17 @@ function assertNoBundledSecrets(): void {
 
 assertNoBundledSecrets();
 
+function apiOrigin(): string {
+  const url = Config.API_BASE_URL;
+  if (__DEV__) {return url ?? release.origins.staging;}
+  const target = Config.APP_ENV;
+  if ((target !== 'production' && target !== 'staging') || url !== release.origins[target] ||
+      (Config.API_VERSION !== undefined && !/^v\d+$/.test(Config.API_VERSION))) {
+    throw new Error('Invalid release API configuration');
+  }
+  return url;
+}
+
 function required(key: string, fallback?: string): string {
   const value = Config[key] ?? fallback;
   if (value === undefined || value === '') {
@@ -48,11 +62,11 @@ function required(key: string, fallback?: string): string {
 export const ENV = {
   /**
    * FastAPI base URL. Set per environment in `.env` (CI/Codemagic always do).
-   * The fallback is the STAGING backend, used only if a build has no value.
+   * Only development builds may fall back to staging.
    * For a local backend: Android emulator http://10.0.2.2:8000, iOS
    * simulator http://localhost:8000.
    */
-  apiBaseUrl: required('API_BASE_URL', 'https://smart-cashbook-api.onrender.com'),
+  apiBaseUrl: apiOrigin(),
   apiVersion: required('API_VERSION', 'v1'),
   apiTimeoutMs: Number(Config.API_TIMEOUT_MS ?? 15000),
   /** Page size for paginated lists (e.g. transaction history). */

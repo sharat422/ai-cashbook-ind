@@ -96,7 +96,7 @@ def compute(db: Session, business: Business, start: str, end: str) -> dict:
     reasons: dict[str, dict[str, Counter]] = defaultdict(lambda: {"notVisited": Counter(), "noOrder": Counter()})
     after = (date.fromisoformat(end) + timedelta(days=1)).isoformat() if start <= end else start
     visits = db.scalars(select(Visit).where(Visit.business_id == business.id, Visit.visited_at >= start,
-                                            Visit.visited_at < after).order_by(Visit.visited_at, Visit.created_at, Visit.id)).all()
+                                            Visit.visited_at < after).order_by(*Visit.chronology())).all()
     final: dict[tuple[str, str, str, str], Visit] = {}
     for v in visits:  # oldest first: the latest outcome for a shop that day wins
         day = v.visited_at[:10]
@@ -166,7 +166,7 @@ def _located(db: Session, business: Business, start: str, end: str, beat_names: 
                       .join(Customer, Visit.customer_id == Customer.id)
                       .where(Visit.business_id == business.id, Visit.visited_at >= start, Visit.visited_at < after,
                              (Visit.location.is_not(None)) | (Visit.location_missing.is_not(None)))
-                      .order_by(Visit.visited_at, Visit.created_at, Visit.id)).all()
+                      .order_by(*Visit.chronology())).all()
     out: dict[str, list[dict]] = defaultdict(list)
     for v, name, shop in rows:
         out[v.user_id or ""].append({"visitId": v.id, "visitedAt": v.visited_at, "customerName": name,

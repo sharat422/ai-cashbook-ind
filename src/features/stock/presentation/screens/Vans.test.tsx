@@ -27,6 +27,7 @@ const mockEdit = jest.fn();
 let mockVans: object[] = [];
 jest.mock('@features/stock/data/stock.remote', () => ({
   stockRemote: {
+    expiry: async () => [],
     vans: async () => mockVans,
     addVan: (...a: unknown[]) => mockAdd(...a),
     editVan: (...a: unknown[]) => mockEdit(...a),

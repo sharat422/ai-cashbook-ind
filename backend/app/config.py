@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Backend configuration, loaded from environment / the `.env` file."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     database_url: str = "sqlite:///./cashbook.db"
 
@@ -178,4 +178,23 @@ class Settings(BaseSettings):
         return self
 
 
+def validate_deployment(config: Settings, expected: str | None = None) -> None:
+    """Check the deployment target independently of the supplied settings."""
+    if expected is not None and (expected not in ("production", "staging") or config.app_env != expected):
+        raise ValueError("APP_ENV does not match the deployment target")
+    if config.app_env == "production":
+        if config.debug or config.master_otp:
+            raise ValueError("Production requires DEBUG=false and no MASTER_OTP")
+        if config.sms_provider != "startmessaging" or not config.startmessaging_api_key.strip():
+            raise ValueError("Production requires SMS_PROVIDER=startmessaging and STARTMESSAGING_API_KEY")
+        if bool(config.messagecentral_customer_id.strip()) != bool(config.messagecentral_key.strip()):
+            raise ValueError("Configure both MessageCentral fallback credentials or neither")
+    elif config.app_env == "staging":
+        if not config.debug or config.sms_provider != "mock" or any((
+            config.startmessaging_api_key, config.messagecentral_customer_id, config.messagecentral_key
+        )):
+            raise ValueError("Staging requires DEBUG=true, mock SMS and no SMS credentials")
+
+
 settings = Settings()
+validate_deployment(settings, os.environ.get("EXPECTED_APP_ENV"))

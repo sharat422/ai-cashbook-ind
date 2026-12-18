@@ -729,6 +729,12 @@ VISIT_OUTCOMES = ("visited_ordered", "visited_no_order", "not_visited")
 class Visit(Base):
     __tablename__ = "visits"
 
+    @classmethod
+    def chronology(cls):
+        # The phone's event time wins, then server receipt time. For exact
+        # ties there is no finer sequence, so all views use the same ID order.
+        return cls.visited_at, cls.created_at, cls.id
+
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=gen_id)
     business_id: Mapped[str] = mapped_column(
         ForeignKey("businesses.id", ondelete="CASCADE"), index=True

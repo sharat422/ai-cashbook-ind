@@ -189,7 +189,7 @@ def open_promises(db: Session, customer_ids: list[str]) -> dict[str, dict]:
     took the payment."""
     latest: dict[str, Visit] = {}
     for v in db.scalars(select(Visit).where(Visit.customer_id.in_(customer_ids), Visit.promise_date.is_not(None))
-                        .order_by(Visit.visited_at)):
+                        .order_by(*Visit.chronology())):
         latest[v.customer_id] = v  # oldest first, so the latest wins
     if not latest:
         return {}
@@ -247,7 +247,7 @@ def day_list(db: Session, beat: Beat) -> list[dict]:
     for e in db.scalars(select(LedgerEntry).where(LedgerEntry.customer_id.in_(ids), in_books())).all():
         ledger[e.customer_id].append(e)
     visits = db.scalars(
-        select(Visit).where(Visit.customer_id.in_(ids)).order_by(Visit.visited_at)
+        select(Visit).where(Visit.customer_id.in_(ids)).order_by(*Visit.chronology())
     ).all()
     promise: dict[str, str] = {}
     today_visit: dict[str, Visit] = {}
@@ -330,7 +330,7 @@ def visit_history(db: Session, business: Business, user: User, role: str, *, cus
          .join(BusinessMember, (BusinessMember.user_id == Visit.user_id)
                & (BusinessMember.business_id == business.id), isouter=True)
          .where(Visit.business_id == business.id)
-         .order_by(Visit.visited_at.desc()).limit(limit))
+         .order_by(*(column.desc() for column in Visit.chronology())).limit(limit))
     if customer_id:
         q = q.where(Visit.customer_id == customer_id)
     if user_id:

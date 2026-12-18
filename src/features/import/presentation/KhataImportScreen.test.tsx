@@ -55,11 +55,17 @@ async function openWithFile(): Promise<ReactTestRenderer> {
     );
   });
   await act(async () => { await r.root.findByProps({testID: 'import-pick'}).props.onPress(); });
+  mounted.push(r);
   return r;
 }
 const runButton = (r: ReactTestRenderer) => r.root.findAll(n => n.props.testID === 'import-run' && 'disabled' in n.props)[0];
 const strings = (r: ReactTestRenderer) =>
   r.root.findAllByType(Text).map(n => ([] as unknown[]).concat(n.props.children).filter(c => typeof c === 'string').join('')).filter(Boolean);
+
+const mounted: ReactTestRenderer[] = [];
+afterEach(() => {
+  act(() => mounted.splice(0).forEach(tree => tree.unmount()));
+});
 
 beforeEach(() => {
   jest.clearAllMocks();

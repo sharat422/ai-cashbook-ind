@@ -1,0 +1,11 @@
+{
+  "origins": {
+    "production": "https://ai-cashbook-ind.onrender.com",
+    "staging": "https://smart-cashbook-api.onrender.com"
+  },
+  "keys": [
+    "APP_ENV", "API_BASE_URL", "API_VERSION", "API_TIMEOUT_MS", "TRANSACTIONS_PAGE_SIZE",
+    "RECEIPT_SCAN_TIMEOUT_MS", "CATEGORIZATION_CONFIDENCE_THRESHOLD",
+    "DAILY_SUMMARY_DEFAULT_HOUR", "WHATSAPP_ENABLED"
+  ]
+}
