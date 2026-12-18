@@ -63,12 +63,20 @@ test('offline: queued and shown as waiting to sync; then syncs once', async () =
 });
 
 test('weak signal: queued at once and marked as weak signal', async () => {
-  setOnline(true);
-  mockProbe.mockResolvedValueOnce(false);
-  const expense = await expenseUseCases.create(draft);
-  expect(expense.syncStatus).toBe('pending');
-  expect(mockApi).not.toHaveBeenCalled();
-  expect(useExpenseStore.getState().queue[0].weakSignal).toBe(true);
+  jest.useFakeTimers();
+  try {
+    setOnline(true);
+    mockProbe.mockResolvedValueOnce(false);
+    const expense = await expenseUseCases.create(draft);
+    expect(expense.syncStatus).toBe('pending');
+    expect(mockApi).not.toHaveBeenCalled();
+    expect(useExpenseStore.getState().queue[0].weakSignal).toBe(true);
+    // Let the next successful probe stop the app-wide retry interval.
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(mockProbe).toHaveBeenCalledTimes(2);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('the connection drops mid-request: queued, not lost', async () => {

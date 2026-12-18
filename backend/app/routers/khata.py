@@ -6,7 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..ai import generate_insights
-from ..calc import days_since, parse_date, today_iso
+from ..allocation import paise
+from ..calc import paid_at_sale, parse_date, today_iso
+from ..ledger_reporting import collection, overdue_by_customer
 from ..database import get_db
 from ..deps import ai_consent_granted, require
 from ..rbac import DATA_VIEW
@@ -30,10 +32,8 @@ def _business_ledger(db: Session, business: Business) -> list[LedgerEntry]:
     ).all()
 
 
-def _month_sum(entries: list[LedgerEntry], month_prefix: str, kind: str) -> float:
-    return sum(
-        e.amount for e in entries if e.type == kind and e.date.startswith(month_prefix)
-    )
+def _month_sum(entries: list[LedgerEntry], month_prefix: str) -> float:
+    return sum(paise(e.amount) for e in entries if collection(e) and e.date.startswith(month_prefix)) / 100
 
 
 def compute_summary(db: Session, business: Business, frm: str, to: str) -> dict:
@@ -43,24 +43,20 @@ def compute_summary(db: Session, business: Business, frm: str, to: str) -> dict:
 
     total_receivable = sum(c.outstanding_amount for c in customers if c.outstanding_amount > 0)
     total_payable = sum(-c.outstanding_amount for c in customers if c.outstanding_amount < 0)
-    overdue_amount = sum(
-        c.outstanding_amount for c in customers if c.is_overdue and c.outstanding_amount > 0
-    )
-    today_collections = sum(
-        e.amount for e in ledger if e.type == "payment" and e.date == today
-    )
+    late = overdue_by_customer(db, business.id, ledger)
+    overdue_amount = sum(amount for amount, _ in late.values()) / 100
+    today_collections = sum(paise(e.amount) for e in ledger if collection(e) and e.date == today) / 100
 
     defaulters = sorted(
-        (c for c in customers if c.outstanding_amount > 0),
-        key=lambda c: c.outstanding_amount,
-        reverse=True,
+        (c for c in customers if c.id in late),
+        key=lambda c: (-late[c.id][0], c.id),
     )[:5]
     top_defaulters = [
         {
             "customer_id": c.id,
             "name": c.full_name,
-            "amount": c.outstanding_amount,
-            "days_overdue": max(0, days_since(c.last_transaction_date)),
+            "amount": late[c.id][0] / 100,
+            "days_overdue": late[c.id][1],
         }
         for c in defaulters
     ]
@@ -78,14 +74,15 @@ def compute_summary(db: Session, business: Business, frm: str, to: str) -> dict:
 
 
 def _build_trend(ledger: list[LedgerEntry], frm: str, to: str) -> list[dict]:
-    collected: dict[str, float] = defaultdict(float)
-    billed: dict[str, float] = defaultdict(float)
+    collected: dict[str, int] = defaultdict(int)
+    billed: dict[str, int] = defaultdict(int)
+    settled = paid_at_sale(ledger)
     for e in ledger:
-        if frm <= e.date <= to:
-            if e.type == "payment":
-                collected[e.date] += e.amount
+        if frm <= e.date <= to and e.id not in settled:
+            if collection(e):
+                collected[e.date] += paise(e.amount)
             elif e.type == "credit":
-                billed[e.date] += e.amount
+                billed[e.date] += paise(e.amount)
 
     d0, d1 = parse_date(frm), parse_date(to)
     points: list[dict] = []
@@ -93,11 +90,11 @@ def _build_trend(ledger: list[LedgerEntry], frm: str, to: str) -> list[dict]:
         cur = d0
         while cur <= d1:
             key = cur.isoformat()
-            points.append({"date": key, "collected": collected.get(key, 0), "billed": billed.get(key, 0)})
+            points.append({"date": key, "collected": collected.get(key, 0) / 100, "billed": billed.get(key, 0) / 100})
             cur += timedelta(days=1)
     else:
         for key in sorted(set(collected) | set(billed)):
-            points.append({"date": key, "collected": collected.get(key, 0), "billed": billed.get(key, 0)})
+            points.append({"date": key, "collected": collected.get(key, 0) / 100, "billed": billed.get(key, 0) / 100})
     return points
 
 
@@ -128,8 +125,8 @@ def khata_insights(
     this_month = today[:7]
     d = parse_date(today)
     last_month = f"{d.year - 1:04d}-12" if d.month == 1 else f"{d.year:04d}-{d.month - 1:02d}"
-    this_collected = _month_sum(ledger, this_month, "payment")
-    last_collected = _month_sum(ledger, last_month, "payment")
+    this_collected = _month_sum(ledger, this_month)
+    last_collected = _month_sum(ledger, last_month)
     change_pct = (
         round((this_collected - last_collected) / last_collected * 100)
         if last_collected

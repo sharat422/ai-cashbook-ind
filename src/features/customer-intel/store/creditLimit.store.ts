@@ -21,7 +21,8 @@ export const useCreditLimitStore = create<CreditLimitState>()(
       limits: {},
       clearLimit: customerId =>
         set(s => {
-          const {[customerId]: _removed, ...rest} = s.limits;
+          const rest = {...s.limits};
+          delete rest[customerId];
           return {limits: rest};
         }),
     }),

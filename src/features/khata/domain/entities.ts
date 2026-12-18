@@ -17,7 +17,9 @@ export interface TrendPoint {
   billed: number;
 }
 
-export interface KhataSummary {
+export type KhataSummary = {source: 'local'} | RemoteKhataSummary;
+
+export interface RemoteKhataSummary {
   totalReceivable: number;
   totalPayable: number;
   overdueAmount: number;
@@ -25,7 +27,7 @@ export interface KhataSummary {
   topDefaulters: KhataDefaulter[];
   trend: TrendPoint[];
   /** Where the figures came from. */
-  source: 'remote' | 'local';
+  source: 'remote';
 }
 
 /** All filters applied to the dashboard query. */
@@ -39,7 +41,7 @@ export interface KhataFilters {
   business: string;
 }
 
-export function isKhataEmpty(summary: KhataSummary): boolean {
+export function isKhataEmpty(summary: RemoteKhataSummary): boolean {
   return (
     summary.totalReceivable === 0 &&
     summary.totalPayable === 0 &&

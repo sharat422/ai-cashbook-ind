@@ -151,3 +151,59 @@ def test_the_owner_report_has_a_line_for_stock_at_risk(make_user, client):
     _move(client, owner.headers, milk, "purchase", 5, batch="B", expiry=_in(90))
     r = client.get(f"{API}/reports/summary", headers=owner.headers, params={"from": today_iso(), "to": today_iso()})
     assert r.json()["expiry_risk"] == {"batches": 1, "expired": 0, "value": "400.00"}
+
+
+def _expired_purchase(client, h, milk):
+    r = _move(client, h, milk, "purchase", 4, date=_in(-20), batch="OLD", expiry=_in(-5))
+    assert r.status_code == 200, r.text
+
+
+def test_expired_units_are_never_used_as_loose_stock_or_for_a_bill(user, client):
+    h = user.headers
+    cid = add_customer(client, h)["id"]
+    milk = _item(client, h)
+    _expired_purchase(client, h, milk)
+    assert _move(client, h, milk, "sale", 1).status_code == 422
+    assert _bill(client, h, cid, [(milk, 1)], day=_in(-7)).status_code == 422
+    assert _levels(client, h, milk)["godown"] == "4.000"
+    assert _move(client, h, milk, "purchase", 10, batch="NEW", expiry=_in(25)).status_code == 200
+    bill = _bill(client, h, cid, [(milk, 2)], cid_key="milk-1")
+    assert bill.status_code == 200, bill.text
+    assert _bill(client, h, cid, [(milk, 2)], cid_key="milk-1").json()["id"] == bill.json()["id"]
+    r = _bill(client, h, cid, [(milk, 9)])
+    assert r.status_code == 422
+    assert r.json()["params"]["lines"][0]["available"] == "8.000"
+    assert _move(client, h, milk, "sale", 9).status_code == 422
+    assert _levels(client, h, milk)["godown"] == "12.000"
+    assert _batches(client, h, milk) == {("OLD", _in(-5)): 4, ("NEW", _in(25)): 8}
+    assert client.post(f"{API}/stock/segregate", headers=h, json={
+        "itemId": milk, "quantity": 4, "batch": "OLD", "expiry": _in(-5),
+        "reason": "expired", "date": today_iso()}).status_code == 200
+    assert _levels(client, h, milk)["godown"] == "8.000"
+
+
+def test_van_load_uses_only_eligible_batches_including_expiry_day(make_user, client):
+    owner, [(van, _staff)] = _team(make_user, client, "staff")
+    h = owner.headers
+    milk = _item(client, h)
+    _expired_purchase(client, h, milk)
+    assert _transfer(client, h, milk, 1, van).status_code == 422
+    assert _move(client, h, milk, "purchase", 2, batch="TODAY", expiry=today_iso()).status_code == 200
+    r = _transfer(client, h, milk, 2, van)
+    assert r.status_code == 200, r.text
+    assert r.json()[0]["batches"][0]["batch"] == "TODAY"
+    assert _levels(client, h, milk)["godown"] == "4.000"
+
+
+def test_expired_stock_cannot_cover_a_scheme_freebie(user, client):
+    from test_schemes import _scheme
+    h = user.headers
+    cid = add_customer(client, h)["id"]
+    milk = _item(client, h)
+    _expired_purchase(client, h, milk)
+    assert _move(client, h, milk, "purchase", 10, batch="OK", expiry=_in(5)).status_code == 200
+    assert _scheme(client, h, "Milk 10+1", [milk], buyQty=10, freeQty=1).status_code == 200
+    r = _bill(client, h, cid, [(milk, 10)])
+    assert r.status_code == 422
+    assert r.json()["params"]["lines"][0]["short"] == "1.000"
+    assert _levels(client, h, milk)["godown"] == "14.000"

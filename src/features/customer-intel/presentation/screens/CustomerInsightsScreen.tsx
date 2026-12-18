@@ -5,7 +5,6 @@ import {ErrorState, Screen, Skeleton, Text} from '@components/ui';
 import type {
   Aging,
   CustomerInsights,
-  CustomerRow,
 } from '@features/customer-intel/data/customerIntel.remote';
 import {
   useCustomerAging,

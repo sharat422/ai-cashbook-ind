@@ -57,8 +57,13 @@ interface ActivityItem {
 export function DashboardScreen({
   navigation,
 }: AppScreenProps<'Dashboard'>): React.JSX.Element {
+  const {role} = usePermissions();
+  return role === 'staff' ? <StaffHome navigation={navigation} /> : <OwnerDashboard navigation={navigation} />;
+}
+
+function OwnerDashboard({navigation}: Pick<AppScreenProps<'Dashboard'>, 'navigation'>): React.JSX.Element {
   const t = useT();
-  const {role, can} = usePermissions();
+  const {can} = usePermissions();
   // Accountants are read-only: no add / scan / categorise / cash-count actions.
   const canAdd = can(PERMISSIONS.ENTRY_CREATE);
   const business = useAuthStore(state => state.business);
@@ -101,8 +106,7 @@ export function DashboardScreen({
   }, [incomes, expenses, t]);
 
   // Collected today, credit given today and outstanding come from the khata (the
-  // server's ledger). Offline its fallback is built from income/expense, not the
-  // ledger, so those cards show "—" rather than a figure that isn't real.
+  // server's ledger). Without confirmed figures the cards show a dash.
   const today = todayIST();
   const khata = useKhataSummary(useMemo(() => ({from: today, to: today, branch: 'all', business: 'all'}), [today]));
   const ledger = khata.data?.source === 'remote' ? khata.data : null;
@@ -135,12 +139,6 @@ export function DashboardScreen({
   const showSkeleton = isLoading && !data;
   const showError = isError && !data;
 
-  // Staff are add-only: no dashboard, lists, reports or settings. Render a
-  // focused home instead. (Hooks above still run — no conditional hooks.)
-  if (role === 'staff') {
-    return <StaffHome navigation={navigation} />;
-  }
-
   return (
     <Screen scroll={false}>
       <ScrollView
@@ -168,7 +166,7 @@ export function DashboardScreen({
               accessibilityRole="button"
               accessibilityLabel={t('dashboard.notifications')}
               onPress={() => navigation.navigate('Notifications')}
-              className="h-10 w-10 items-center justify-center rounded-full border border-border bg-white">
+              className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full border border-border bg-white">
               <Text className="text-lg">🔔</Text>
               {unreadCount > 0 ? (
                 <View className="absolute -right-1 -top-1 h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1">
@@ -182,7 +180,7 @@ export function DashboardScreen({
               accessibilityRole="button"
               accessibilityLabel={t('dashboard.settings')}
               onPress={() => navigation.navigate('Settings')}
-              className="h-10 w-10 items-center justify-center rounded-full border border-border bg-white">
+              className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full border border-border bg-white">
               <Text className="text-lg">⚙️</Text>
             </Pressable>
           </View>
@@ -211,6 +209,7 @@ export function DashboardScreen({
 
         <SyncStatusBar />
         <TodaysWork />
+        <PromisesDueCard />
         <FeatureTypes />
 
         {canAdd ? null : (
@@ -221,8 +220,6 @@ export function DashboardScreen({
         {/* AC4: an accountant exported something: the owner is told (the export already happened). */}
         <ExportAlertBanner onOpen={() => navigation.navigate('AccountantActivity', {})} />
         {can(PERMISSIONS.ENTRY_EDIT) ? <MonthEndCard onPress={() => navigation.navigate('StockCount')} /> : null}
-        {/* Who promised to pay today (or is overdue), on the beats this person sees. */}
-        <PromisesDueCard />
         {/* Non-blocking warning if the device looks rooted/jailbroken */}
         <DeviceIntegrityBanner />
 

@@ -2,7 +2,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import {Text} from '@components/ui';
-import {formatINR} from '@utils/currency';
+import {formatExactINR} from '@utils/currency';
 
 type Accent = 'receivable' | 'payable' | 'overdue' | 'collections';
 
@@ -13,7 +13,7 @@ const ICON_BG: Record<Accent, string> = {
   collections: 'bg-indigo-50',
 };
 const VALUE_COLOR: Record<Accent, string> = {
-  receivable: 'text-success',
+  receivable: 'text-green-800',
   payable: 'text-danger',
   overdue: 'text-amber-700',
   collections: 'text-primary',
@@ -58,7 +58,7 @@ function KhataStatCardBase({
         }`}
         numberOfLines={1}
         adjustsFontSizeToFit>
-        {formatINR(amount)}
+        {formatExactINR(amount)}
       </Text>
     </View>
   );

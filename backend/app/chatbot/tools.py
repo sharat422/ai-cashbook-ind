@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import allocation
 from ..calc import IST
+from ..ledger_reporting import collection
 from ..models import Business, Customer, Expense, Income, LedgerEntry, booked, in_books
 from ..monitoring import _mask as mask_mobile
 from ..names import contains, loose, same_name
@@ -141,12 +142,13 @@ def _owned_customer(db: Session, merchant_id: str, customer_id) -> Customer | No
 
 
 def _payments(db: Session, merchant_id: str, frm: str, to: str) -> list[LedgerEntry]:
-    return list(db.scalars(
+    rows = db.scalars(
         select(LedgerEntry)
         .join(Customer, LedgerEntry.customer_id == Customer.id)
         .where(Customer.business_id == merchant_id, LedgerEntry.type == "payment",
                LedgerEntry.date >= frm, LedgerEntry.date <= to, in_books())
-    ))
+    )
+    return [e for e in rows if collection(e)]
 
 
 def _by_method(payments: list[LedgerEntry]) -> dict:

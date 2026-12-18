@@ -32,6 +32,7 @@ test('four tiles, one tap each to the real screen; the beat tile counts today\'s
   const tree = render();
   expect(tiles(tree)).toEqual(['work-beat', 'work-bill', 'work-collect', 'work-close']);
   expect(JSON.stringify(tree.toJSON())).toContain('12 shops in order');
+  expect(JSON.stringify(tree.toJSON())).toContain('Not a GST invoice');
   const tap = (id: string) => act(() => tree.root.findAllByProps({testID: id})[0].props.onPress());
   tap('work-beat');
   tap('work-bill');

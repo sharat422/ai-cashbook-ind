@@ -265,7 +265,7 @@ def shortages(db: Session, business: Business, where: stock.Place, c: dict) -> l
     conditional UPDATE stays the backstop for a sale that lands in between."""
     needed = _needed(c)
     tracked = _tracked(db, business, needed)
-    have = stock.levels(db, business, list(tracked))
+    have = stock.saleable_levels(db, business, list(tracked))
     out = []
     for item_id, q in needed.items():
         a = have.get(item_id, {}).get(where, ZERO_QTY)
@@ -353,7 +353,7 @@ def save(db: Session, business: Business, user: User, role: str, *, customer_id:
     # One conditional UPDATE per item (stock.take: qty >= n or nothing), the
     # S2 race fix; CHECK (qty >= 0) backs it up. If any line is short the whole
     # bill is refused (422) and nothing commits — no partial bill, no number used.
-    split = {item_id: stock.take(db, business, item, where, needed[item_id])  # soonest expiry first (W4)
+    split = {item_id: stock.take(db, business, item, where, needed[item_id], saleable=True)  # soonest expiry first (W4)
              for item_id, item in tracked.items()}
 
     bill = Bill(business_id=business.id, customer_id=customer.id, bill_number=number,

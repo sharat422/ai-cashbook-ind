@@ -59,7 +59,7 @@ def suggestions(db: Session, business: Business, day: str) -> dict:
         sold28[item_id] += out
         if d >= since14:
             sold14[item_id] += out
-    levels = stock.levels(db, business, [i.id for i in items])
+    levels = stock.saleable_levels(db, business, [i.id for i in items])
     coming = on_order(db, business)
 
     suggest, slow = [], []

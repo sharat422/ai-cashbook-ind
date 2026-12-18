@@ -9,11 +9,13 @@ from decimal import Decimal
 
 from .. import adherence, stock
 from .. import gst_reports as gr
+from ..allocation import paise
 from ..calc import today_iso
+from ..ledger_reporting import sales_paise
 from ..database import get_db
 from ..deps import require
 from ..rbac import REPORTS_VIEW
-from ..models import Business, Expense, Income
+from ..models import Business, Customer, Expense, Income, LedgerEntry, in_books
 from ..validation import validate_date
 
 router = APIRouter(tags=["reports"])
@@ -43,8 +45,7 @@ def report_summary(
     """Profit & Loss + category breakdowns for a date range [from, to].
 
     Income = income entries + sales on credit (khata), at invoice value with
-    GST: the same figure as the GST reports' total for the GST invoices among
-    them (gst_reports.credit_sales). Nothing is counted twice: an income entry
+    GST, less returns and credit notes on their posting date. An income entry
     is only ever typed in by hand, never written for a khata entry, and money
     collected on the khata is not income (it pays a sale already counted).
 
@@ -66,22 +67,29 @@ def report_summary(
         if from_ <= e.date <= to
     ]
 
-    credit = db.scalars(gr.credit_sales(business, from_, to)).all()
-    income_rows = [(i.category, i.amount) for i in incomes] + [(CREDIT_SALES, e.amount) for e in credit]
+    ledger = db.scalars(select(LedgerEntry).join(Customer, Customer.id == LedgerEntry.customer_id)
+                        .where(Customer.business_id == business.id, in_books(),
+                               LedgerEntry.date >= from_, LedgerEntry.date <= to)).all()
+    net_credit = sales_paise(ledger)
+    cash = sum(paise(i.amount) for i in incomes)
+    expenses_paise = sum(paise(e.amount) for e in expenses)
+    income_rows = [(i.category, i.amount) for i in incomes]
+    if net_credit:
+        income_rows.append((CREDIT_SALES, net_credit / 100))
 
-    income_total = sum(a for _, a in income_rows)
-    expense_total = sum(e.amount for e in expenses)
+    income_total = (cash + net_credit) / 100
+    expense_total = expenses_paise / 100
 
     return {
         "from": from_,
         "to": to,
         "income_total": income_total,
         # The split: sales on khata and income entries ("cash sales"); they add up to income_total.
-        "credit_sales": sum(e.amount for e in credit),
-        "cash_sales": sum(i.amount for i in incomes),
+        "credit_sales": net_credit / 100,
+        "cash_sales": cash / 100,
         "expense_total": expense_total,
-        "profit": income_total - expense_total,
-        "income_count": len(income_rows),
+        "profit": (cash + net_credit - expenses_paise) / 100,
+        "income_count": len(incomes) + sum(e.type == "credit" for e in ledger),
         "expense_count": len(expenses),
         "income_by_category": _by_category(income_rows, income_total),
         "expense_by_category": _by_category([(e.category, e.amount) for e in expenses], expense_total),

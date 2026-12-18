@@ -46,7 +46,8 @@ def test_khata_summary_receivable(user, client):
     ).json()
     assert ks["total_receivable"] == 3000.0
     assert ks["total_payable"] == 0.0
-    assert ks["top_defaulters"][0]["amount"] == 3000.0
+    assert ks["top_defaulters"] == []  # Today’s credit is outstanding but not overdue.
+    assert ks["overdue_amount"] == 0
 
 
 def test_khata_summary_payable_when_overpaid(user, client):

@@ -31,7 +31,8 @@ export const useCreditDraftStore = create<CreditDraftState>()(
         set(s => ({drafts: {...s.drafts, [customerId]: draft}})),
       clearDraft: customerId =>
         set(s => {
-          const {[customerId]: _removed, ...rest} = s.drafts;
+          const rest = {...s.drafts};
+          delete rest[customerId];
           return {drafts: rest};
         }),
     }),

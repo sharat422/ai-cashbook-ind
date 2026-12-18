@@ -1,3 +1,4 @@
+/* eslint-env jest */
 /* Global Jest setup for the React Native app.
  * Mocks the native modules our logic layers touch so unit/integration tests
  * can run under Node without a device: AsyncStorage (Zustand persistence) and
@@ -9,10 +10,15 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
-// react-native-config reads a native .env at build time; under Jest there is no
-// native module. An empty object is enough — src/config/env.ts supplies a
-// fallback for every key.
-jest.mock('react-native-config', () => ({__esModule: true, default: {}}));
+// Never fall back to the staging API during unit tests. Suites exercising
+// the API must supply their own local fetch responses.
+jest.mock('react-native-config', () => ({
+  __esModule: true,
+  default: {API_BASE_URL: 'https://offline.invalid'},
+}));
+global.fetch = async () => {
+  throw new Error('Network disabled in Jest. Provide a local fetch mock.');
+};
 
 // react-native-keychain wraps the Android Keystore / iOS Keychain — no native
 // module under Jest. This in-memory stand-in lets the app-lock logic be tested;
@@ -113,3 +119,23 @@ jest.mock('@react-native-community/geolocation', () => ({
     getCurrentPosition: jest.fn(ok => ok({coords: {latitude: 17.38527, longitude: 78.4867, accuracy: 10}, timestamp: 0})),
   },
 }));
+
+// Tests get a fresh client. Avoid five-minute garbage-collection timers holding
+// the Jest process open. Explicit cache lifetimes still take precedence.
+jest.mock('@tanstack/react-query', () => {
+  const actual = jest.requireActual('@tanstack/react-query');
+  class TestQueryClient extends actual.QueryClient {
+    constructor(config = {}) {
+      const defaults = config.defaultOptions ?? {};
+      super({
+        ...config,
+        defaultOptions: {
+          ...defaults,
+          queries: {gcTime: Infinity, ...defaults.queries},
+          mutations: {gcTime: Infinity, ...defaults.mutations},
+        },
+      });
+    }
+  }
+  return {...actual, QueryClient: TestQueryClient};
+});

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from . import allocation
 from .calc import IST, today_iso
+from .ledger_reporting import collection
 from .models import (Beat, BeatAssignment, BeatRetailer, Business, BusinessMember, Customer, in_books,
                      LedgerEntry, User, Visit)
 from .rbac import DATA_VIEW, role_can
@@ -196,7 +197,7 @@ def open_promises(db: Session, customer_ids: list[str]) -> dict[str, dict]:
     for e in db.scalars(select(LedgerEntry).where(LedgerEntry.customer_id.in_(list(latest)),
                                                   LedgerEntry.type == "payment", in_books(),
                                                   LedgerEntry.paid_entry_id.is_(None))):
-        if _when(e.created_at) > _when(latest[e.customer_id].created_at):
+        if collection(e) and _when(e.created_at) > _when(latest[e.customer_id].created_at):
             paid[e.customer_id] += e.amount
     out = {}
     for cid, v in latest.items():

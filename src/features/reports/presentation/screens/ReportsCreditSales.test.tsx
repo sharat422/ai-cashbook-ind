@@ -58,7 +58,9 @@ test('credit and cash sales: both lines and their total', async () => {
 });
 
 test('offline: no split, since the device does not hold the khata', async () => {
-  const {creditSales: _c, cashSales: _s, ...local} = creditOnly;
+  const local = {...creditOnly};
+  delete local.creditSales;
+  delete local.cashSales;
   const {r, sales} = await render({...local, source: 'local'});
   expect(sales).toBeNull();
   act(() => r.unmount());

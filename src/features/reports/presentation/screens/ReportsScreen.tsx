@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useState} from 'react';
 import {Alert, RefreshControl, ScrollView, View} from 'react-native';
 
 import {DateRangeField, FilterChip} from '@components/filters';
@@ -91,10 +91,6 @@ export function ReportsScreen(): React.JSX.Element {
     }
   };
 
-  const profitColor = useMemo(
-    () => (data && data.profit >= 0 ? 'text-success' : 'text-danger'),
-    [data],
-  );
 
   return (
     <Screen scroll={false} edges={['top']}>
@@ -296,7 +292,7 @@ function CategoryTable({
                   className={tone === 'income' ? 'bg-success' : 'bg-danger'}
                   style={{
                     height: '100%',
-                    width: `${Math.max(3, Math.round(r.share * 100))}%`,
+                    width: `${Math.min(100, Math.max(0, Math.round(r.share * 100)))}%`,
                   }}
                 />
               </View>

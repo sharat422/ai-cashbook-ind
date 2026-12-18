@@ -20,7 +20,8 @@ export const useReminderTemplatesStore = create<TemplatesState>()(
         set(s => ({overrides: {...s.overrides, [key]: body}})),
       resetBody: key =>
         set(s => {
-          const {[key]: _removed, ...rest} = s.overrides;
+          const rest = {...s.overrides};
+          delete rest[key];
           return {overrides: rest};
         }),
     }),

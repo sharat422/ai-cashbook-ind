@@ -1,10 +1,10 @@
 import {useQuery} from '@tanstack/react-query';
 import React, {useEffect, useMemo, useState} from 'react';
-import {Alert, Linking, Platform, Pressable, Share, View} from 'react-native';
+import {Alert, Linking, Platform, Share, View} from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
 import {getMyBusiness} from '@api/auth.api';
-import {AmountInput, FormField} from '@components/form';
+import {AmountInput} from '@components/form';
 import {Button, ErrorBoundary, Screen, Skeleton, Text} from '@components/ui';
 import {
   buildUpiUri,

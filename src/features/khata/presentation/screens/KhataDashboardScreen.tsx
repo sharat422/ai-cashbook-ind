@@ -6,7 +6,6 @@ import {
   EmptyState,
   ErrorState,
   Screen,
-  Select,
   Skeleton,
   Text,
 } from '@components/ui';
@@ -59,24 +58,10 @@ export function KhataDashboardScreen({
 }: AppScreenProps<'KhataDashboard'>): React.JSX.Element {
   const t = useT();
   const businessName = useAuthStore(s => s.business?.businessName);
-  const allBranches = t('khata.allBranches');
-  const allBusinesses = t('khata.allBusinesses');
-  const BRANCH_OPTIONS = useMemo(
-    () => [allBranches, t('khata.mainBranch')],
-    [allBranches, t],
-  );
-  const businessOptions = useMemo(
-    () => [allBusinesses, businessName ?? t('dashboard.yourBusiness')],
-    [allBusinesses, businessName, t],
-  );
-
   const [preset, setPreset] = useState<DatePreset>('month');
   const initial = presetRange('month');
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
-  const [branch, setBranch] = useState(BRANCH_OPTIONS[0]);
-  const [business, setBusiness] = useState(businessOptions[0]);
-
   const applyPreset = (p: Exclude<DatePreset, 'custom'>) => {
     setPreset(p);
     const r = presetRange(p);
@@ -88,10 +73,10 @@ export function KhataDashboardScreen({
     () => ({
       from,
       to,
-      branch: branch === allBranches ? 'all' : branch,
-      business: business === allBusinesses ? 'all' : business,
+      branch: 'all',
+      business: 'all',
     }),
-    [from, to, branch, business, allBranches, allBusinesses],
+    [from, to],
   );
 
   const {data, isLoading, isError, error, refetch, isRefetching} =
@@ -169,25 +154,6 @@ export function KhataDashboardScreen({
             }}
           />
         </View>
-        <View className="mt-3 flex-row" style={{gap: 12}}>
-          <View className="flex-1">
-            <Select
-              label={t('khata.branch')}
-              options={BRANCH_OPTIONS}
-              value={branch}
-              onSelect={setBranch}
-            />
-          </View>
-          <View className="flex-1">
-            <Select
-              label={t('khata.business')}
-              options={businessOptions}
-              value={business}
-              onSelect={setBusiness}
-            />
-          </View>
-        </View>
-
         {/* Body */}
         <View className="mt-6">
           {isLoading && !data ? (
@@ -195,6 +161,12 @@ export function KhataDashboardScreen({
           ) : isError && !data ? (
             <ErrorState
               message={error?.message ?? t('khata.loadError')}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
+          ) : data?.source === 'local' ? (
+            <ErrorState
+              message={t('khata.offlineNote')}
               onRetry={refetch}
               retrying={isRefetching}
             />
@@ -206,12 +178,6 @@ export function KhataDashboardScreen({
             />
           ) : data ? (
             <>
-              {data.source === 'local' ? (
-                <Text className="mb-3 text-xs font-medium text-amber-700">
-                  {t('khata.offlineNote')}
-                </Text>
-              ) : null}
-
               {/* Receivable / Payable */}
               <View className="flex-row" style={{gap: 12}}>
                 <KhataStatCard

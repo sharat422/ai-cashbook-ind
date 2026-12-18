@@ -4,7 +4,7 @@ import {View} from 'react-native';
 import {Avatar, Text} from '@components/ui';
 import {useT} from '@/i18n';
 import type {KhataDefaulter} from '@features/khata/domain/entities';
-import {formatINR} from '@utils/currency';
+import {formatExactINR} from '@utils/currency';
 
 /** Ranked list of the biggest overdue customers. */
 export function TopDefaultersList({
@@ -31,7 +31,7 @@ export function TopDefaultersList({
             </Text>
           </View>
           <Text className="text-sm font-bold text-slate-900">
-            {formatINR(d.amount)}
+            {formatExactINR(d.amount)}
           </Text>
         </View>
       ))}

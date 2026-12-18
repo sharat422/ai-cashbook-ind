@@ -2,7 +2,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import {Text} from '@components/ui';
-import {formatINR} from '@utils/currency';
+import {formatExactINR} from '@utils/currency';
 
 export type CardAccent = 'income' | 'neutral' | 'balance';
 
@@ -14,13 +14,13 @@ export interface SummaryCardProps {
 }
 
 const AMOUNT_COLOR: Record<CardAccent, string> = {
-  income: 'text-success',
+  income: 'text-green-800',
   neutral: 'text-slate-900',
   balance: 'text-slate-900',
 };
 
 /**
- * One dashboard figure: a white card with the label in small capitals and the
+ * One dashboard figure: a white card with the label in sentence case and the
  * INR amount under it. A negative cash figure shows in red with a minus sign.
  * Takes half the row (the figures are a 2 × 2 grid). Memoized for low-end devices.
  */
@@ -28,14 +28,14 @@ function SummaryCardBase({label, amount, accent = 'neutral'}: SummaryCardProps):
   const negative = accent === 'balance' && amount !== null && amount < 0;
   return (
     <View className="flex-1 rounded-2xl border border-border bg-white px-4 py-3.5">
-      <Text className="text-[11px] font-semibold uppercase tracking-wide text-slate-500" numberOfLines={2}>
-        {label} (₹)
+      <Text className="text-xs font-semibold text-slate-600" numberOfLines={2}>
+        {label}
       </Text>
       <Text
         className={`mt-1.5 text-lg font-bold ${negative ? 'text-danger' : AMOUNT_COLOR[accent]}`}
         numberOfLines={1}
         adjustsFontSizeToFit>
-        {amount === null ? '—' : `${negative ? '−' : ''}${formatINR(Math.abs(amount))}`}
+        {amount === null ? '—' : `${negative ? '−' : ''}${formatExactINR(Math.abs(amount))}`}
       </Text>
     </View>
   );

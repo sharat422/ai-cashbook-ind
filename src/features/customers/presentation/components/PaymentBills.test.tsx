@@ -134,3 +134,22 @@ test('the statement shows every open bill and the bills in its dates, bill by bi
   expect(text).toContain('Left on open bills: ₹8,000');
   act(() => r.unmount());
 });
+
+test('refreshing a promise preserves typed cash, reopening starts from the updated promise', async () => {
+  let tree!: ReactTestRenderer;
+  const sheet = (visible: boolean, initialAmount: number) => wrap(
+    <ReceivePaymentSheet visible={visible} initialAmount={initialAmount} outstanding={8000}
+      customerId="c1" onClose={() => {}} onSubmit={jest.fn()} />,
+  );
+  await act(async () => { tree = create(sheet(true, 900)); });
+  await settle();
+  const input = () => tree.root.findByType(AmountInput).props;
+  expect(input().value).toBe(900);
+  act(() => input().onChange(750));
+  await act(async () => { tree.update(sheet(true, 1100)); });
+  expect(input().value).toBe(750);
+  await act(async () => { tree.update(sheet(false, 1100)); });
+  await act(async () => { tree.update(sheet(true, 1100)); });
+  expect(input().value).toBe(1100);
+  act(() => tree.unmount());
+});

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import allocation
 from ..calc import days_since, today_iso
+from ..ledger_reporting import collection, overdue_by_customer
 from ..database import get_db
 from ..deps import require
 from ..rbac import DATA_VIEW
@@ -76,11 +77,11 @@ def customers_aging(
     return {"buckets": totals, "total": sum(totals.values())}
 
 
-def _risk_score(customer: Customer) -> int:
+def _risk_score(customer: Customer, overdue: bool) -> int:
     if customer.outstanding_amount <= 0:
         return 0
     days = max(0, days_since(customer.last_transaction_date))
-    score = 40 if customer.is_overdue else 0
+    score = 40 if overdue else 0
     score += min(days, 90) / 90 * 30
     score += min(customer.outstanding_amount / 50_000, 1) * 30
     return round(score)
@@ -100,23 +101,23 @@ def customers_insights(
 
     paid_month: dict[str, float] = defaultdict(float)
     for e in ledger:
-        if e.type == "payment" and e.date.startswith(month_prefix):
+        if collection(e) and e.date.startswith(month_prefix):
             paid_month[e.customer_id] += e.amount
+
+    late = overdue_by_customer(db, business.id, ledger)
 
     def row(c: Customer) -> dict:
         return {
             "customer_id": c.id,
             "name": c.full_name,
             "outstanding": c.outstanding_amount,
-            "days_overdue": max(0, days_since(c.last_transaction_date))
-            if c.is_overdue
-            else 0,
+            "days_overdue": late.get(c.id, (0, 0))[1],
         }
 
     receivable = [c for c in customers if c.outstanding_amount > 0]
     top_debtors = sorted(receivable, key=lambda c: c.outstanding_amount, reverse=True)[:5]
     overdue = sorted(
-        (c for c in customers if c.is_overdue and c.outstanding_amount > 0),
+        (c for c in customers if c.id in late),
         key=lambda c: c.outstanding_amount,
         reverse=True,
     )
@@ -132,7 +133,7 @@ def customers_insights(
 
     high_risk = []
     for c in receivable:
-        s = _risk_score(c)
+        s = _risk_score(c, c.id in late)
         if s >= 50:
             high_risk.append({**row(c), "score": s})
     high_risk.sort(key=lambda r: r["score"], reverse=True)

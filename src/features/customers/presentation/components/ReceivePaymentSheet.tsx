@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, ScrollView, View} from 'react-native';
 
 import {FilterChip} from '@components/filters';
@@ -93,8 +93,14 @@ export function ReceivePaymentSheet({
   const billsQuery = useCustomerBills(customerId, dayBeatId, visible);
   const openBills = (billsQuery.data?.bills ?? []).filter((b: Bill) => b.left > 0);
 
+  // A refreshed promise must not overwrite a payment the salesperson is typing.
+  const openedFor = useRef<{customerId?: string; beatId?: string} | null>(null);
   useEffect(() => {
-    if (visible) {
+    if (!visible) {
+      openedFor.current = null;
+    } else if (!openedFor.current || openedFor.current.customerId !== customerId ||
+               openedFor.current.beatId !== dayBeatId) {
+      openedFor.current = {customerId, beatId: dayBeatId};
       setAmount(initialAmount ?? NaN);
       setMethod('upi');
       setDate(todayIST());
@@ -107,7 +113,7 @@ export function ReceivePaymentSheet({
       setRefError(null);
       setSkip(new Set());
     }
-  }, [visible]);
+  }, [visible, initialAmount, customerId, dayBeatId]);
 
   const entered = Number.isNaN(amount) ? 0 : amount;
   const remaining = useMemo(

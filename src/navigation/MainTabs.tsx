@@ -23,7 +23,7 @@ export const MAIN_TAB_OF: Partial<Record<string, MainTab>> = {
   DailyClose: 'close',
 };
 
-export const SAFFRON = '#D66901';
+export const SAFFRON = '#B05500';
 const GREY = '#64748B';
 /** How far the + button rises above the bar. The bar reserves this strip, so it never covers a screen. */
 const RAISE = 22;

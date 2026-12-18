@@ -34,7 +34,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
         ) : null}
         <TextInput
           ref={ref}
-          className="flex-1 p-0 text-base text-slate-900"
+          className={`flex-1 p-0 text-base text-slate-900 ${className ?? ''}`}
           placeholderTextColor={colors.muted}
           {...props}
         />

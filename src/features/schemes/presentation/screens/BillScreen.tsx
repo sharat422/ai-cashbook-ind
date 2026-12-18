@@ -199,6 +199,9 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingVertical: 24, paddingBottom: 40}}>
         <Text variant="title">{t(book ? 'order.bookTitle' : 'bill.title')}</Text>
         <Text variant="subtitle" className="mt-1">{customer.fullName}</Text>
+        {!book ? <Text testID="item-bill-scope" className="mt-2 text-sm font-semibold text-amber-900">
+          {t('home.newBillSub')}
+        </Text> : null}
 
         {book ? null : (<>
         <View className="mt-4 flex-row flex-wrap" style={{gap: 8}}>

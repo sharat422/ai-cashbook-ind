@@ -26,7 +26,7 @@ test('his own beat and add actions only: no totals, Tally / CA Export, GSTR-1 / 
     r = create(<StaffHome navigation={{navigate} as never} />);
   });
   const shown = r.root.findAll(n => n.type === Text).map(n => [n.props.children].flat().join('')).join('\n');
-  for (const hidden of [/Tally/, /CA Export/i, /GSTR/, /GST Report/, /Beat Performance/i, /Cash in hand/,
+  for (const hidden of [/Tally/, /CA Export/i, /GSTR/, /GST Report/, /Beat Performance/i, /Cashbook balance/,
     /Collected today/, /Credit given today/, /Outstanding/]) {
     expect(shown).not.toMatch(hidden);
   }

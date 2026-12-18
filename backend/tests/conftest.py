@@ -94,7 +94,8 @@ def client():
     # Best-effort cleanup of the on-disk test DB.
     try:
         engine.dispose()
-        os.remove(_TEST_DB_PATH)
+        if engine.url.get_backend_name() == "sqlite" and engine.url.database == _TEST_DB_PATH:
+            os.remove(_TEST_DB_PATH)
     except OSError:
         pass
 

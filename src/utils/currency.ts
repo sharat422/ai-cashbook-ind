@@ -16,6 +16,18 @@ export function formatINR(amount: number): string {
   return INR.format(amount);
 }
 
+const EXACT_INR = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** Financial totals keep paise. Unavailable figures must never display as zero. */
+export function formatExactINR(amount: number): string {
+  return Number.isFinite(amount) ? EXACT_INR.format(amount) : '—';
+}
+
 /** Group digits the Indian way without the symbol, e.g. "1234567" -> "12,34,567". */
 export function groupINR(digits: string): string {
   const n = Number(digits);

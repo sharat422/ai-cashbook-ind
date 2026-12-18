@@ -28,6 +28,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .calc import today_iso
 from . import corrections
 from .discards import refuse_if_discarded
 from . import gst
@@ -194,6 +195,22 @@ def levels(db: Session, business: Business, item_ids: list[str] | None = None
     return out
 
 
+def saleable_levels(db: Session, business: Business, item_ids: list[str]) -> dict[str, dict[Place, Decimal]]:
+    """Physical quantities minus past-expiry lots, by item and place.
+
+    This is a planning view. Recheck the locked batches in take() at posting.
+    """
+    available = levels(db, business, item_ids)
+    expired = select(StockBatch.item_id, StockBatch.location, StockBatch.van_key, StockBatch.qty).where(
+        StockBatch.business_id == business.id, StockBatch.item_id.in_(item_ids),
+        StockBatch.qty > 0, StockBatch.expiry != "", StockBatch.expiry < today_iso())
+    for item_id, location, van, qty in db.execute(expired):
+        key = (location, van or None)
+        here = available[item_id]
+        here[key] = max(ZERO, here.get(key, ZERO) - Decimal(qty))
+    return available
+
+
 def at(db: Session, business: Business, item: Item, where: Place) -> Decimal:
     return levels(db, business, [item.id]).get(item.id, {}).get(where, ZERO)
 
@@ -204,7 +221,7 @@ def _place_filter(business: Business, item: Item, where: Place):
 
 
 def take(db: Session, business: Business, item: Item, where: Place, q: Decimal,
-         batches: list[dict] | None = None, unbatched: bool = False) -> list[dict]:
+         batches: list[dict] | None = None, unbatched: bool = False, *, saleable: bool = False) -> list[dict]:
     """Take q out of a place in ONE statement that only succeeds if the stock
     is there. Never read-then-write: that's how two sales oversold.
 
@@ -216,7 +233,7 @@ def take(db: Session, business: Business, item: Item, where: Place, q: Decimal,
                       .values(qty=StockLevel.qty - q))
     if done.rowcount != 1:
         raise _short(at(db, business, item, where), item, where)
-    return _take_batches(db, business, item, where, q, batches, unbatched)
+    return _take_batches(db, business, item, where, q, batches, unbatched, saleable)
 
 
 def put(db: Session, business: Business, item: Item, where: Place, q: Decimal,
@@ -256,11 +273,19 @@ def _part(r: StockBatch, n: Decimal) -> dict:
 
 
 def _take_batches(db: Session, business: Business, item: Item, where: Place, q: Decimal,
-                  batches: list[dict] | None, unbatched: bool) -> list[dict]:
+                  batches: list[dict] | None, unbatched: bool, saleable: bool) -> list[dict]:
     rows = _batch_rows(db, business, item, where)
     if batches is None and not unbatched and not rows:
         return []  # no batches here: exactly as before
     loose = at(db, business, item, where) + q - sum((Decimal(r.qty) for r in rows), ZERO)  # no batch, before this
+    if saleable:
+        # Compute loose stock BEFORE filtering. Otherwise expired units would
+        # silently reappear as loose units. Check today even on offline replay.
+        today = today_iso()
+        rows = [r for r in rows if not r.expiry or r.expiry >= today]
+        have = max(loose, ZERO) + sum((Decimal(r.qty) for r in rows), ZERO)
+        if have < q:
+            raise _short(have, item, where)
     if batches is not None:  # exactly these batches (a reversal, a segregation)
         taken = []
         for want in batches:
@@ -613,7 +638,7 @@ def record(db: Session, business: Business, user: User, role: str, *, kind: str,
             line.received_qty = Decimal(line.received_qty) + q
             po_status(db, po)
     else:
-        parts = take(db, business, item, where, abs(signed))
+        parts = take(db, business, item, where, abs(signed), saleable=True)
     move = _move(business, item, where, kind, signed, day, user, note=note, batches=split_json(parts), **extra)
     if kind == "purchase":
         # The expense goes in the same transaction as the stock: both or neither.
@@ -705,7 +730,9 @@ def transfer(db: Session, business: Business, user: User, role: str, *, item_id:
     dst = place(db, business, user, "owner", to_location, van_user_id)
     if src == dst:
         raise _reject("Pick a different place to move the stock to.")
-    parts = take(db, business, item, src, q)  # soonest expiry first; the batches travel with the goods
+    # Never load expired goods onto a van. A return to the godown can
+    # bring expired goods back for segregation without changing their lot.
+    parts = take(db, business, item, src, q, saleable=to_location == "van")
     put(db, business, item, dst, q, batches=parts)
     gid = gen_id()
     shown = {"entered_unit": entered_unit, "entered_qty": entered if entered_unit else None,

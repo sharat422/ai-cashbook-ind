@@ -147,7 +147,7 @@ def _shortages(db: Session, business: Business) -> dict[str, Decimal]:
     ids = {ln.item_id for o in orders for ln in lines[o.id]}
     tracked = set(db.scalars(select(Item.id).where(Item.business_id == business.id, Item.id.in_(ids),
                                                     Item.track_stock.is_(True))).all()) if ids else set()
-    levels = stock.levels(db, business, list(tracked))
+    levels = stock.saleable_levels(db, business, list(tracked))
     left = {i: sum(levels.get(i, {}).values(), ZERO) for i in tracked}
     short: dict[str, Decimal] = {}
     for o in orders:

@@ -38,11 +38,22 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 const navigation = {navigate: jest.fn()} as any;
+const mounted: ReactTestRenderer[] = [];
+beforeEach(() => { jest.useFakeTimers(); });
+afterEach(() => {
+  act(() => {
+    mounted.splice(0).forEach(screen => screen.unmount());
+    jest.runOnlyPendingTimers();
+  });
+  jest.useRealTimers();
+});
+
 const render = () => {
   let tree!: ReactTestRenderer;
   act(() => {
     tree = create(<AssistantScreen navigation={navigation} route={{} as any} />);
   });
+  mounted.push(tree);
   return tree;
 };
 /** The button whose label is exactly `label`. */

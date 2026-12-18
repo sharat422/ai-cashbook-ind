@@ -11,7 +11,10 @@ export function useKhataSummary(filters: KhataFilters) {
   return useQuery<KhataSummary, Error>({
     queryKey: ['khata-summary', filters],
     queryFn: () => khataUseCases.getSummary(filters),
-    staleTime: 60_000,
+    // Run the repository offline so a paused query cannot masquerade as an empty ledger.
+    networkMode: 'always',
+    staleTime: query => query.state.data?.source === 'local' ? 0 : 60_000,
+    refetchOnReconnect: true,
     retry: 1,
   });
 }
