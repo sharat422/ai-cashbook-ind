@@ -13,6 +13,8 @@ export interface StockItem {
   salePrice: number;
   lowStockThreshold: Qty | null;
   godown: Qty;
+  saleableGodown?: Qty;
+  saleableVans?: Record<string, Qty>;
   /** Van stock by salesperson user id (non-zero only). */
   vans: Record<string, Qty>;
   total: Qty;
@@ -51,6 +53,7 @@ export interface VanItem {
   unit: string | null;
   salePrice: number;
   quantity: Qty;
+  saleable?: Qty;
 }
 
 export type Location = 'godown' | 'van';

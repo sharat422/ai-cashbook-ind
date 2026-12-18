@@ -17,6 +17,7 @@ export interface ItemDto {
   gst_rate: number;
   track_stock: boolean;
   stock_qty: number;
+  saleable_qty?: string;
   low_stock_threshold?: number | null;
   perishable?: boolean;
   created_at: string;
@@ -41,6 +42,7 @@ export function toItem(dto: ItemDto): Item {
     gstRate: Number(dto.gst_rate ?? 0),
     trackStock: !!dto.track_stock,
     stockQty: Number(dto.stock_qty ?? 0),
+    saleableQty: dto.saleable_qty,
     lowStockThreshold: dto.low_stock_threshold ?? null,
     perishable: !!dto.perishable,
     createdAt: dto.created_at,

@@ -2658,5 +2658,17 @@
   "yourData.ownerOnly": "Excel आणि PDF एक्सपोर्ट मालक आणि लेखाकाराकरिता आहेत. मालकाला विचारा.",
   "yourData.pdf": "📄 ग्राहक बाकी (PDF)",
   "yourData.statementHint": "एका ग्राहकासाठी: ग्राहक उघडा, नंतर त्यांचे स्टेटमेंट, आणि PDF, Excel किंवा प्रिंट करण्यायोग्य खाता निवडा.",
-  "yourData.title": "तुमचा डेटा"
+  "yourData.title": "तुमचा डेटा",
+  "home.attention": "लक्ष द्या",
+  "home.more": "आणखी",
+  "home.upiPending": "यूपीआय जुळवणी बाकी",
+  "home.shortOrders": "कमी साठा असलेल्या ऑर्डरी",
+  "home.openBeats": "आज बंद करायचे बीट",
+  "home.nextShop": "पुढील दुकान",
+  "home.unavailable": "उपलब्ध नाही",
+  "stock.saleable": "विक्रीयोग्य",
+  "stock.physical": "एकूण साठा",
+  "stock.untracked": "साठा मोजला जात नाही",
+  "stock.lastKnown": "शेवटचा ज्ञात साठा",
+  "order.pickShop": "ऑर्डरसाठी दुकान निवडा"
 }

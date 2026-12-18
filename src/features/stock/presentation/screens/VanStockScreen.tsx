@@ -4,7 +4,7 @@ import {FlatList, RefreshControl, View} from 'react-native';
 import {EmptyState, ErrorState, Screen, Skeleton, Text} from '@components/ui';
 import {FilterChip} from '@components/filters';
 import type {VanItem} from '@features/stock/data/stock.remote';
-import {formatQty} from '@features/stock/domain/qty';
+import {stockText} from '@features/stock/domain/availability';
 import {useVanStock} from '@features/stock/presentation/hooks';
 import {StockMoveSheet, type StockAction} from '@features/stock/presentation/StockMoveSheet';
 import {useT} from '@/i18n';
@@ -44,7 +44,7 @@ export function VanStockScreen(_: AppScreenProps<'VanStock'>): React.JSX.Element
           <View className="flex-row items-center justify-between rounded-2xl border border-border bg-white p-4">
             <View className="flex-1">
               <Text className="text-base font-bold text-slate-900">{item.name}</Text>
-              <Text variant="caption">{formatQty(item.quantity, item.unit)}</Text>
+              <Text variant="caption">{stockText(t, {physical: item.quantity, saleable: item.saleable, unit: item.unit})}</Text>
             </View>
             <View className="flex-row" style={{gap: 8}}>
               <FilterChip label={t('stock.action.sale')} selected={false} onPress={() => setSheet({action: 'sale', item})} />

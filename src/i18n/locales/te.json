@@ -2658,5 +2658,17 @@
   "yourData.ownerOnly": "Excel మరియు PDF ఎగుమతులు యజమాని మరియు ఖాతా దారుల కోసం. యజమానిని అడగండి.",
   "yourData.pdf": "📄 కస్టమర్ బ్యాలెన్స్‌లు (PDF)",
   "yourData.statementHint": "ఒక కస్టమర్ కోసం: కస్టమర్‌ను తెరిచి, తర్వాత వారి స్టేట్‌మెంట్‌ను తెరిచి, PDF, Excel లేదా ముద్రించదగిన లెడ్జర్‌ను ఎంచుకోండి.",
-  "yourData.title": "మీ డేటా"
+  "yourData.title": "మీ డేటా",
+  "home.attention": "గమనించాల్సినవి",
+  "home.more": "మరిన్ని",
+  "home.upiPending": "సరిపోల్చాల్సిన యూపీఐ చెల్లింపులు",
+  "home.shortOrders": "నిల్వ సరిపోని ఆర్డర్లు",
+  "home.openBeats": "ఈ రోజు ముగించాల్సిన బీట్లు",
+  "home.nextShop": "తదుపరి దుకాణం",
+  "home.unavailable": "అందుబాటులో లేదు",
+  "stock.saleable": "అమ్మదగినవి",
+  "stock.physical": "మొత్తం నిల్వ",
+  "stock.untracked": "నిల్వ లెక్కించరు",
+  "stock.lastKnown": "చివరిగా తెలిసిన నిల్వ",
+  "order.pickShop": "ఆర్డర్ కోసం దుకాణాన్ని ఎంచుకోండి"
 }

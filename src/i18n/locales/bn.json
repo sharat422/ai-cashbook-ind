@@ -2658,5 +2658,17 @@
   "yourData.ownerOnly": "এক্সেল এবং পিডিএফ এক্সপোর্ট শুধু মালিক এবং হিসাবরক্ষকের জন্য। মালিকের কাছে জিজ্ঞাসা করুন।",
   "yourData.pdf": "📄 গ্রাহক বাকি (পিডিএফ)",
   "yourData.statementHint": "একজন গ্রাহকের জন্য: গ্রাহককে খুলুন, তারপর তাদের স্টেটমেন্ট, এবং PDF, Excel বা প্রিন্টযোগ্য খাতা বেছে নিন।",
-  "yourData.title": "আপনার ডেটা"
+  "yourData.title": "আপনার ডেটা",
+  "home.attention": "নজর দিন",
+  "home.more": "আরও",
+  "home.upiPending": "ইউপিআই মেলানো বাকি",
+  "home.shortOrders": "মজুত কম এমন অর্ডার",
+  "home.openBeats": "আজ বন্ধ করার বিট",
+  "home.nextShop": "পরের দোকান",
+  "home.unavailable": "পাওয়া যাচ্ছে না",
+  "stock.saleable": "বিক্রয়যোগ্য",
+  "stock.physical": "মোট মজুত",
+  "stock.untracked": "হিসাব রাখা হয় না",
+  "stock.lastKnown": "শেষ জানা মজুত",
+  "order.pickShop": "অর্ডারের জন্য দোকান বাছুন"
 }

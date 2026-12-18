@@ -2658,5 +2658,17 @@
   "yourData.ownerOnly": "Excel ਅਤੇ PDF ਐਕਸਪੋਰਟ ਮਾਲਕ ਅਤੇ ਲੇਖਾਕਾਰ ਲਈ ਹਨ। ਮਾਲਕ ਨੂੰ ਪੁੱਛੋ।",
   "yourData.pdf": "📄 ਗ੍ਰਾਹਕ ਬਾਕੀ (PDF)",
   "yourData.statementHint": "ਇੱਕ ਗਾਹਕ ਲਈ: ਗਾਹਕ ਨੂੰ ਖੋਲੋ, ਫਿਰ ਉਸ ਦਾ ਸਟੇਟਮੈਂਟ ਖੋਲੋ, ਅਤੇ PDF, Excel ਜਾਂ ਪਰਿੰਟਯੋਗ ਲੈਜਰ ਚੁਣੋ।",
-  "yourData.title": "ਤੁਹਾਡਾ ਡਾਟਾ"
+  "yourData.title": "ਤੁਹਾਡਾ ਡਾਟਾ",
+  "home.attention": "ਧਿਆਨ ਦਿਓ",
+  "home.more": "ਹੋਰ",
+  "home.upiPending": "ਯੂਪੀਆਈ ਮਿਲਾਨ ਬਾਕੀ",
+  "home.shortOrders": "ਘੱਟ ਸਟਾਕ ਵਾਲੇ ਆਰਡਰ",
+  "home.openBeats": "ਅੱਜ ਬੰਦ ਕਰਨ ਵਾਲੇ ਬੀਟ",
+  "home.nextShop": "ਅਗਲੀ ਦੁਕਾਨ",
+  "home.unavailable": "ਉਪਲਬਧ ਨਹੀਂ",
+  "stock.saleable": "ਵੇਚਣ ਯੋਗ",
+  "stock.physical": "ਕੁੱਲ ਸਟਾਕ",
+  "stock.untracked": "ਗਿਣਤੀ ਨਹੀਂ ਰੱਖੀ ਜਾਂਦੀ",
+  "stock.lastKnown": "ਪਿਛਲਾ ਜਾਣਿਆ ਸਟਾਕ",
+  "order.pickShop": "ਆਰਡਰ ਲਈ ਦੁਕਾਨ ਚੁਣੋ"
 }

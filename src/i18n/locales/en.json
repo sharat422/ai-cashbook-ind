@@ -2658,5 +2658,17 @@
   "errors.code.otp_locked": "Too many wrong codes. Try again in 30 minutes.",
   "errors.code.otp_expired": "This code has expired or was already used. Ask for a new code.",
   "errors.code.daily_login_required": "A new day: log in again with an OTP.",
-  "errors.code.otp_wrong": "Wrong code. {left} tries left."
+  "errors.code.otp_wrong": "Wrong code. {left} tries left.",
+  "home.attention": "Needs attention",
+  "home.more": "More",
+  "home.upiPending": "UPI matches pending",
+  "home.shortOrders": "Orders short of stock",
+  "home.openBeats": "Beats to close today",
+  "home.nextShop": "Next shop",
+  "home.unavailable": "Unavailable",
+  "stock.saleable": "Saleable",
+  "stock.physical": "Physical stock",
+  "stock.untracked": "Not tracked",
+  "stock.lastKnown": "Last known stock",
+  "order.pickShop": "Pick a shop for the order"
 }

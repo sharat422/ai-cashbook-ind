@@ -9,6 +9,7 @@ import {beatsRemote, type PromiseDue} from '@features/beats/data/beats.remote';
 import {BEATS_KEY, useCollectOnBeat} from '@features/beats/presentation/hooks';
 import {ReceivePaymentSheet} from '@features/customers/presentation/components/ReceivePaymentSheet';
 import {useT} from '@/i18n';
+import {useAuthStore} from '@store/auth.store';
 import {formatINR} from '@utils/currency';
 import {formatDisplayDate} from '@utils/date';
 
@@ -63,7 +64,8 @@ export function PromisesDueList({rows, onPress}: {rows: PromiseRow[]; onPress: (
 export function PromisesDueCard(): React.JSX.Element | null {
   const t = useT();
   const canCollect = usePermissions().can(PERMISSIONS.ENTRY_CREATE);
-  const due = useQuery({queryKey: [BEATS_KEY, 'promises-due'], queryFn: () => beatsRemote.promisesDue(),
+  const business = useAuthStore(s => s.business?.id);
+  const due = useQuery({queryKey: [BEATS_KEY, 'promises-due', business], queryFn: () => beatsRemote.promisesDue(),
     enabled: canCollect});
   const collect = useCollectOnBeat();
   const [paying, setPaying] = useState<PromiseDue | null>(null);

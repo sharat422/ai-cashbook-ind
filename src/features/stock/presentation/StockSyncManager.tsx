@@ -13,7 +13,8 @@ export function StockSyncManager(): null {
   useEffect(() => {
     const sync = async () => {
       if ((await syncPendingStock()) > 0) {
-        queryClient.invalidateQueries({queryKey: [STOCK_KEY]});
+        Promise.all([STOCK_KEY, 'dashboard-attention', 'orders', 'customer-ledger', 'khata-summary']
+        .map(key => queryClient.invalidateQueries({queryKey: [key]})));
       }
     };
     void sync();

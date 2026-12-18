@@ -191,10 +191,10 @@ def suggest(db: Session, business: Business) -> tuple[list[dict], list[tuple[Ban
     return out, [(l, left) for l, left in lines if l.id not in used_lines]
 
 
-def exceptions(db: Session, business: Business) -> dict:
+def exceptions(db: Session, business: Business, *, matching=None) -> dict:
     """Bank lines (or what's left of them) with no suggested collection, and
     non-cash collections in the statement period that no bank line accounts for."""
-    suggestions, lone_lines = suggest(db, business)
+    suggestions, lone_lines = matching if matching is not None else suggest(db, business)
     suggested_entries = {s["collection"]["id"] for s in suggestions}
     period = db.execute(select(BankLine.date).where(
         BankLine.business_id == business.id, BankLine.deleted_at.is_(None)).order_by(BankLine.date)).scalars().all()

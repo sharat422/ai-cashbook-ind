@@ -2658,5 +2658,17 @@
   "yourData.ownerOnly": "Excel और PDF export सिर्फ मालिक और एकाउंटेंट के लिए हैं। मालिक से पूछें।",
   "yourData.pdf": "📄 ग्राहक बैलेंस (PDF)",
   "yourData.statementHint": "एक ग्राहक के लिए: ग्राहक खोलें, फिर उनका स्टेटमेंट, और PDF, Excel या प्रिंट योग्य लेजर चुनें।",
-  "yourData.title": "आपका डेटा"
+  "yourData.title": "आपका डेटा",
+  "home.attention": "ध्यान दें",
+  "home.more": "और देखें",
+  "home.upiPending": "यूपीआई मिलान बाकी",
+  "home.shortOrders": "कम स्टॉक वाले ऑर्डर",
+  "home.openBeats": "आज बंद करने वाले बीट",
+  "home.nextShop": "अगली दुकान",
+  "home.unavailable": "उपलब्ध नहीं",
+  "stock.saleable": "बिक्री योग्य",
+  "stock.physical": "कुल मौजूद स्टॉक",
+  "stock.untracked": "स्टॉक नहीं गिना जाता",
+  "stock.lastKnown": "पिछला ज्ञात स्टॉक",
+  "order.pickShop": "ऑर्डर के लिए दुकान चुनें"
 }

@@ -1,5 +1,6 @@
 import {useFocusEffect} from '@react-navigation/native';
-import React, {useCallback, useMemo, useRef} from 'react';
+import {useQueryClient} from '@tanstack/react-query';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {Pressable, RefreshControl, ScrollView, View} from 'react-native';
 
 import {Button, ErrorState, Screen, Text} from '@components/ui';
@@ -7,6 +8,7 @@ import type {EntryDetail} from '@features/transactions/domain/entities';
 import {
   FeatureTypes,
   StaffHome,
+  SummaryCard,
   SummarySkeleton,
   SummaryWidgets,
   TodaysWork,
@@ -24,7 +26,9 @@ import {PERMISSIONS} from '@features/auth/rbac';
 import {confirmLogout} from '@features/sync/syncStatus';
 import {SyncStatusBar} from '@features/sync/presentation/SyncStatusBar';
 import {MonthEndCard} from '@features/stock/presentation/MonthEndCard';
-import {PromisesDueCard} from '@features/beats/presentation/components/PromisesDue';
+import {OwnerWork, NeedsAttention} from '../components/OwnerWork';
+import {useConnectivity} from '@features/income/presentation/hooks/useConnectivity';
+import {BEATS_KEY} from '@features/beats/presentation/hooks';
 import {ExportAlertBanner} from '@features/team/presentation/ExportAlertBanner';
 import {categoryLabel} from '@/i18n/labels';
 import type {SyncStatus} from '@/shared/types/attachment';
@@ -50,9 +54,7 @@ interface ActivityItem {
 }
 
 /**
- * Dashboard (owner and accountant), top to bottom: header; four figures (2 × 2);
- * the sync line; Today's Work (4 tiles, one tap each); Feature Types (6 tiles,
- * each a popup of its features); then alerts, recent activity and Log out.
+ * Owners lead with collections and tasks. Accountants keep the read-only summary.
  */
 export function DashboardScreen({
   navigation,
@@ -66,6 +68,15 @@ function OwnerDashboard({navigation}: Pick<AppScreenProps<'Dashboard'>, 'navigat
   const {can} = usePermissions();
   // Accountants are read-only: no add / scan / categorise / cash-count actions.
   const canAdd = can(PERMISSIONS.ENTRY_CREATE);
+  const online = useConnectivity();
+  const qc = useQueryClient();
+  const [more, setMore] = useState(false);
+  const refreshWork = useCallback(() => {
+    if (canAdd) {
+      void qc.invalidateQueries({queryKey: ['dashboard-attention']});
+      void qc.invalidateQueries({queryKey: [BEATS_KEY]});
+    }
+  }, [canAdd, qc]);
   const business = useAuthStore(state => state.business);
   const logout = useAuthStore(state => state.logout);
   const incomes = useIncomeStore(state => state.entries);
@@ -109,7 +120,7 @@ function OwnerDashboard({navigation}: Pick<AppScreenProps<'Dashboard'>, 'navigat
   // server's ledger). Without confirmed figures the cards show a dash.
   const today = todayIST();
   const khata = useKhataSummary(useMemo(() => ({from: today, to: today, branch: 'all', business: 'all'}), [today]));
-  const ledger = khata.data?.source === 'remote' ? khata.data : null;
+  const ledger = online && !khata.isError && khata.data?.source === 'remote' ? khata.data : null;
   const figures = data ? {
     cashInHand: data.cashBalance,
     collectedToday: ledger ? ledger.todayCollections : null,
@@ -124,13 +135,15 @@ function OwnerDashboard({navigation}: Pick<AppScreenProps<'Dashboard'>, 'navigat
       firstFocus.current = false; // the query's own first fetch covers the first visit
       return;
     }
+    refreshWork();
     void refetchKhata();
-  }, [refetchKhata]));
+  }, [refetchKhata, refreshWork]));
 
   const onRefresh = useCallback(() => {
+    refreshWork();
     refetch();
     void refetchKhata();
-  }, [refetch, refetchKhata]);
+  }, [refetch, refetchKhata, refreshWork]);
 
   const onLogout = () => {
     confirmLogout(t, logout);
@@ -185,7 +198,19 @@ function OwnerDashboard({navigation}: Pick<AppScreenProps<'Dashboard'>, 'navigat
             </Pressable>
           </View>
         </View>
-        {/* The four figures, 2 × 2 — skeleton / error / data */}
+        {canAdd ? (
+          <>
+            <OwnerWork navigation={navigation} collected={ledger?.todayCollections ?? null}
+              outstanding={ledger?.totalReceivable ?? null} overdue={ledger?.overdueAmount ?? null}
+              loading={online && khata.isLoading} retry={onRefresh} />
+            <SyncStatusBar />
+            <NeedsAttention navigation={navigation} online={online} />
+            <Button testID="home-more" className="mt-4" variant="secondary"
+              title={t('home.more') + (more ? '  −' : '  +')} onPress={() => setMore(v => !v)} />
+          </>
+        ) : null}
+        {(!canAdd || more) && <>
+        {/* Secondary figures and administration. */}
         <View className="mt-5">
           {showSkeleton ? (
             <SummarySkeleton />
@@ -202,15 +227,20 @@ function OwnerDashboard({navigation}: Pick<AppScreenProps<'Dashboard'>, 'navigat
                   {t('dashboard.localFigures')}
                 </Text>
               ) : null}
-              <SummaryWidgets figures={figures} />
+              {canAdd ? (
+                <View className="flex-row gap-2">
+                  <SummaryCard label={t('home.cashInHand')} amount={figures.cashInHand} accent="balance" />
+                  <SummaryCard label={t('home.creditToday')} amount={figures.creditToday} />
+                </View>
+              ) : <SummaryWidgets figures={figures} />}
             </>
           ) : null}
         </View>
 
-        <SyncStatusBar />
+        {!canAdd && <SyncStatusBar />}
         <TodaysWork />
-        <PromisesDueCard />
         <FeatureTypes />
+        </>}
 
         {canAdd ? null : (
           <Text testID="read-only-banner" className="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">

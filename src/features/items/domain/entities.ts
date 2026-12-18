@@ -37,6 +37,7 @@ export interface ItemDraft {
   /** Opening stock when creating (goes into the godown). After that the
    *  server keeps it as the total of godown + vans; the item form can't set it. */
   stockQty: number;
+  saleableQty?: string;
   /** Low-stock alert below this total; null = no alert. */
   lowStockThreshold?: number | null;
   /** W4: a purchase needs an expiry date (dairy, bread…). */

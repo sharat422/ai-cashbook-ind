@@ -31,13 +31,14 @@ export async function saveCount(i: CountInput) {
 export const makeStockClientId = (): string =>
   `stock_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
-export const useStockLevels = () => useQuery<{items: StockItem[]; vans: Van[]}>({queryKey: [STOCK_KEY, 'levels'],
-  queryFn: () => snapshotted('stock:levels', stockRemote.levels)});
+export const useStockLevels = (enabled = true) => useQuery<{items: StockItem[]; vans: Van[]}>({queryKey: [STOCK_KEY, 'levels'],
+  enabled, queryFn: () => snapshotted('stock:levels', stockRemote.levels)});
 
 /** A van's stock. Your own van is kept on the phone, so it can be billed from
  *  with no signal (the server re-checks the stock when the bill syncs). */
-export const useVanStock = (userId?: string) =>
+export const useVanStock = (userId?: string, enabled = true) =>
   useQuery<VanItem[]>({
+    enabled,
     queryKey: [STOCK_KEY, 'van', userId ?? 'me'],
     queryFn: async () => {
       try {

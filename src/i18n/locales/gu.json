@@ -2658,5 +2658,17 @@
   "yourData.ownerOnly": "એક્સેલ અને પીડીએફ એક્સપોર્ટ માલિક અને એકાઉન્ટન્ટ માટે છે. માલિકને પૂછો.",
   "yourData.pdf": "📄 ગ્રાહક બેલેન્સ (પીડીએફ)",
   "yourData.statementHint": "એક ગ્રાહક માટે: ગ્રાહક ખોલો, પછી તેમનું વિધાન, અને PDF, Excel અથવા છાપી શકાય તેવી લેજર પસંદ કરો.",
-  "yourData.title": "તમારો ડેટા"
+  "yourData.title": "તમારો ડેટા",
+  "home.attention": "ધ્યાન આપો",
+  "home.more": "વધુ",
+  "home.upiPending": "યુપીઆઈ મેળ બાકી",
+  "home.shortOrders": "ઓછા સ્ટોકવાળા ઓર્ડર",
+  "home.openBeats": "આજે બંધ કરવાના બીટ",
+  "home.nextShop": "આગલી દુકાન",
+  "home.unavailable": "ઉપલબ્ધ નથી",
+  "stock.saleable": "વેચાણયોગ્ય",
+  "stock.physical": "કુલ જથ્થો",
+  "stock.untracked": "જથ્થો ગણાતો નથી",
+  "stock.lastKnown": "છેલ્લો જાણીતો જથ્થો",
+  "order.pickShop": "ઓર્ડર માટે દુકાન પસંદ કરો"
 }

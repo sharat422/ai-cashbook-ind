@@ -6,6 +6,7 @@ import {ApiError, NetworkError, WeakSignalError} from '@api/client';
 import {connectivity} from '@/services/network/connectivity';
 import {ordersRemote, type OrderInput} from '@features/orders/data/orders.remote';
 import {schemesRemote, type BillInput} from '@features/schemes/data/schemes.remote';
+import {isQty} from '../domain/qty';
 import {stockRemote, type MoveInput, type TransferInput, type VanItem} from './stock.remote';
 
 /** A stock entry recorded without a connection: a move (purchase / sale), a
@@ -14,7 +15,7 @@ import {stockRemote, type MoveInput, type TransferInput, type VanItem} from './s
  *  the beat (W1; it takes no stock, it joins the godown's queue when it syncs).
  *  Counts never queue — a count is the stock at one moment. */
 /** `weakSignal`: queued because the server didn't answer a quick check (IM2). */
-type Queued = {itemName: string; lastError?: string; weakSignal?: boolean};
+type Queued = {lineNames?: Record<string, string>; itemName: string; lastError?: string; weakSignal?: boolean};
 export type QueuedStock =
   | ({op: 'move'; input: MoveInput} & Queued)
   | ({op: 'transfer'; input: TransferInput} & Queued)
@@ -155,12 +156,23 @@ export function syncPendingStock(): Promise<number> {
 /** The owner's choice on a conflict: drop the queued entry, or try it again
  *  (after a load or a correction). Trying again with too little stock just
  *  comes back as a conflict — it never oversells. */
-export async function resolveStockConflict(clientId: string, choice: 'discard' | 'retry'): Promise<void> {
+export async function resolveStockConflict(clientId: string, choice: 'discard' | 'retry',
+  changes: Record<string, string | null> = {}): Promise<void> {
   const c = useStockQueue.getState().conflicts.find(x => idOf(x.entry) === clientId);
   if (!c) return;
+  const entry = c.entry;
+  let draft = entry;
+  if (choice === 'retry' && (entry.op === 'bill' || entry.op === 'order')) {
+    const lines = entry.input.lines.filter(l => changes[l.itemId] !== null)
+      .map(l => ({...l, quantity: changes[l.itemId] ?? l.quantity}));
+    if (!lines.length || lines.some(l => !isQty(l.quantity))) {return;}
+    draft = entry.op === 'bill'
+      ? {...entry, input: {...entry.input, lines}}
+      : {...entry, input: {...entry.input, lines}};
+  }
   set(s => ({
     conflicts: s.conflicts.filter(x => idOf(x.entry) !== clientId),
-    pending: choice === 'retry' ? [...s.pending, {...c.entry, lastError: undefined}] : s.pending,
+    pending: choice === 'retry' ? [...s.pending, {...draft, lastError: undefined}] : s.pending,
   }));
   if (choice === 'retry') await syncPendingStock();
 }

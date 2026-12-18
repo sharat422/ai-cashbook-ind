@@ -17,8 +17,10 @@ import {makeBillClientId, useCreateBill} from '@features/schemes/presentation/ho
 import {ORDERS_KEY, useOrderMutations} from '@features/orders/presentation/hooks';
 import {orderDraftsRemote} from '@features/orders/data/orderDrafts.remote';
 import type {Order} from '@features/orders/data/orders.remote';
-import type {Van, VanItem} from '@features/stock/data/stock.remote';
+import type {StockItem, Van, VanItem} from '@features/stock/data/stock.remote';
 import {LEDGER_KEY} from '@features/customers/presentation/hooks/useCustomerLedger';
+import {stockText} from '@features/stock/domain/availability';
+import {useConnectivity} from '@features/income/presentation/hooks/useConnectivity';
 import {queueStock} from '@features/stock/data/stockQueue';
 import {formatQty, isQty} from '@features/stock/domain/qty';
 import {useStockLevels, useVanStock} from '@features/stock/presentation/hooks';
@@ -31,6 +33,10 @@ import {todayIST} from '@utils/date';
 interface Line {
   itemId: string;
   name: string;
+  unit?: string | null;
+  trackStock?: boolean;
+  stockQty?: number;
+  saleableQty?: string;
   /** The item's sale price when picked: the rate box starts here. */
   salePrice: number;
   quantity: string;
@@ -55,8 +61,9 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
   const {can} = usePermissions();
   const seesAll = can(PERMISSIONS.DATA_VIEW); // owner/accountant: any place, the catalogue (searched, paged)
   const canEditRate = can(PERMISSIONS.ENTRY_EDIT); // the owner: a bill's rate, or an order's agreed rate
-  const levels = useStockLevels();
-  const myVan = useVanStock();
+  const online = useConnectivity();
+  const levels = useStockLevels(seesAll && !book);
+  const myVan = useVanStock(undefined, !seesAll && !book);
   const vans: Van[] = seesAll ? levels.data?.vans ?? [] : [];
   const vanItems: VanItem[] = myVan.data ?? []; // staff: only what's in their van
 
@@ -86,9 +93,31 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
   });
 
   const unused = vanItems.filter(p => !lines.some(l => l.itemId === p.id));
-  const byName = new Map(unused.map(p => [p.name, p]));
-  const addLine = (p: {id: string; name: string; salePrice: number}) =>
-    setLines(ls => [...ls, {itemId: p.id, name: p.name, salePrice: p.salePrice, quantity: ''}]);
+  const option = (p: VanItem) => unused.some(other => other.id !== p.id && other.name === p.name)
+    ? p.name + ' · ' + p.id : p.name;
+  const byName = new Map(unused.map(p => [option(p), p]));
+  const byItem = React.useMemo(() => new Map<string, StockItem>(levels.data?.items.map((i: StockItem) => [i.id, i])), [levels.data]);
+  type Product = Omit<Line, 'itemId' | 'quantity' | 'rate'> & {id: string};
+  const availability = (id: string, item: Pick<Line, 'trackStock' | 'unit' | 'stockQty' | 'saleableQty'>) => {
+    if (book) {
+      return stockText(t, {tracked: item.trackStock, unit: item.unit, physical: item.stockQty?.toFixed(3),
+        saleable: item.saleableQty}, !online);
+    }
+    if (!seesAll) {
+      const van = vanItems.find(v => v.id === id);
+      return stockText(t, {physical: van?.quantity, saleable: van?.saleable, unit: van?.unit},
+        !online || myVan.isError || myVan.isPaused);
+    }
+    const row = byItem.get(id);
+    const godown = where === 'godown';
+    return stockText(t, {tracked: item.trackStock, unit: row?.unit ?? item.unit,
+      physical: godown ? row?.godown : row && (row.vans[where] ?? '0'),
+      saleable: godown ? row?.saleableGodown : row?.saleableVans && (row.saleableVans[where] ?? '0')},
+    !online || levels.isError || levels.isPaused);
+  };
+  const addLine = (p: Product) =>
+    setLines(ls => [...ls, {itemId: p.id, name: p.name, salePrice: p.salePrice, quantity: '',
+      unit: p.unit, trackStock: p.trackStock, stockQty: p.stockQty, saleableQty: p.saleableQty}]);
   const nameOf = (id: string) => lines.find(l => l.itemId === id)?.name ?? '';
   const priceOf = (id: string) => String(lines.find(l => l.itemId === id)?.salePrice ?? '');
   const setRate = (itemId: string, r: string) =>
@@ -106,7 +135,8 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
       Alert.alert(t('form.couldNotSave'), t('drafts.needsSignal'));
       return;
     }
-    const extra = weakSignal ? {weakSignal} : {};
+    const extra = {lineNames: Object.fromEntries(lines.map(l => [l.itemId, l.name])),
+      ...(weakSignal ? {weakSignal} : {})};
     if (book) {
       queueStock({op: 'order', input: {...orderInput, orderedAt: new Date().toISOString()}, itemName: customer.fullName, ...extra});
       Alert.alert(t('bill.queuedTitle'), t('order.queuedMsg', {name: customer.fullName}));
@@ -242,6 +272,7 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
                     <Text className="text-lg text-slate-400">✕</Text>
                   </Pressable>
                 </View>
+                <Text variant="caption" testID={`availability-${l.itemId}`}>{availability(l.itemId, l)}</Text>
                 {pl ? (
                   <Text variant="caption" className="mt-1">
                     {formatQty(pl.quantity, pl.unit)} × {formatMoney(pl.rate)} = {formatMoney(pl.amount)}
@@ -276,6 +307,7 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
         {seesAll || book ? (
           <View className="mt-3">
             <ItemPicker testID="bill-item-picker" label={t('bill.addItem')} placeholder={t('bill.addItemPlaceholder')}
+              availability={item => availability(item.id, item)}
               excludeIds={lines.map(l => l.itemId)} onPick={addLine} source={book ? 'orders' : 'catalogue'} />
           </View>
         ) : unused.length > 0 ? (
@@ -283,7 +315,11 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
             <Select
               label={t('bill.addItem')}
               placeholder={t('bill.addItemPlaceholder')}
-              options={unused.map(u => u.name)}
+              options={unused.map(option)}
+              labelOf={key => {
+                const product = byName.get(key);
+                return product ? product.name + ' · ' + availability(product.id, product) : key;
+              }}
               value={null}
               onSelect={name => {
                 const p = byName.get(name);
@@ -291,7 +327,9 @@ export function BillScreen({navigation, route}: AppScreenProps<'Bill'>): React.J
               }}
             />
           </View>
-        ) : vanItems.length === 0 ? (
+        ) : myVan.isError || myVan.isPaused ? (
+          <Button title={t('home.unavailable') + ' · ' + t('common.retry')} variant="ghost" onPress={() => void myVan.refetch()} />
+        ) : myVan.isLoading ? <Text variant="caption">{t('common.loading')}</Text> : vanItems.length === 0 ? (
           <Text variant="caption" className="mt-3">{t('stock.vanEmptyMsg')}</Text>
         ) : null}
 

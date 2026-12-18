@@ -47,7 +47,8 @@ export function CustomerListScreen({
       <CustomerCard
         customer={item}
         onPress={() =>
-          then === 'bill' ? navigation.replace('Bill', {customer: {id: item.id, fullName: item.fullName}})
+          then === 'order' ? navigation.replace('Bill', {customer: {id: item.id, fullName: item.fullName}, book: true})
+            : then === 'bill' ? navigation.replace('Bill', {customer: {id: item.id, fullName: item.fullName}})
             : then === 'collect' ? navigation.replace('CustomerProfile', {customer: item, collect: true})
               : navigation.navigate('CustomerProfile', {customer: item})}
       />
@@ -77,7 +78,7 @@ export function CustomerListScreen({
       <View className="pb-3 pt-4">
         <View className="flex-row items-center justify-between">
           <Text variant="title" className="flex-1 pr-3">
-            {then ? t(then === 'bill' ? 'customers.pickForBill' : 'customers.pickForCollect') : t('customers.title')}
+            {then ? t(then === 'order' ? 'order.pickShop' : then === 'bill' ? 'customers.pickForBill' : 'customers.pickForCollect') : t('customers.title')}
           </Text>
           {canAdd ? (
           <Pressable

@@ -2658,5 +2658,17 @@
   "yourData.ownerOnly": "Excel ಮತ್ತು PDF ರಫ್ತುಗಳು ಮಾಲಿಕ ಮತ್ತು ಲೆಕ್ಕಚಾರಿಗಾಗಿ. ಮಾಲಿಕನನ್ನು ಕೇಳಿ.",
   "yourData.pdf": "📄 ಗ್ರಾಹಕ ಬ್ಯಾಲೆನ್ಸ್ (PDF)",
   "yourData.statementHint": "ಒಬ್ಬ ಗ್ರಾಹಕ ಸಂದರ್ಭದಲ್ಲಿ: ಗ್ರಾಹಕವನ್ನು ತೆರೆಯಿರಿ, ನಂತರ ಅವರ ಸ್ಟೇಟ್‌ಮೆಂಟ್, ಮತ್ತು PDF, Excel ಅಥವಾ ಮುದ್ರಣಯೋಗ್ಯ ಲೆಡ್ಜರ್ ಆಯ್ಕೆ ಮಾಡಿ.",
-  "yourData.title": "ನಿಮ್ಮ ಡೇಟಾ"
+  "yourData.title": "ನಿಮ್ಮ ಡೇಟಾ",
+  "home.attention": "ಗಮನಿಸಬೇಕಾದವು",
+  "home.more": "ಇನ್ನಷ್ಟು",
+  "home.upiPending": "ಹೊಂದಿಸಬೇಕಾದ ಯುಪಿಐ ಪಾವತಿಗಳು",
+  "home.shortOrders": "ದಾಸ್ತಾನು ಸಾಲದ ಆರ್ಡರ್‌ಗಳು",
+  "home.openBeats": "ಇಂದು ಮುಚ್ಚಬೇಕಾದ ಬೀಟ್‌ಗಳು",
+  "home.nextShop": "ಮುಂದಿನ ಅಂಗಡಿ",
+  "home.unavailable": "ಲಭ್ಯವಿಲ್ಲ",
+  "stock.saleable": "ಮಾರಾಟಕ್ಕೆ ಯೋಗ್ಯ",
+  "stock.physical": "ಒಟ್ಟು ದಾಸ್ತಾನು",
+  "stock.untracked": "ಲೆಕ್ಕ ಇಡುವುದಿಲ್ಲ",
+  "stock.lastKnown": "ಕೊನೆಯದಾಗಿ ತಿಳಿದ ದಾಸ್ತಾನು",
+  "order.pickShop": "ಆರ್ಡರ್‌ಗಾಗಿ ಅಂಗಡಿ ಆರಿಸಿ"
 }

@@ -2658,5 +2658,17 @@
   "yourData.ownerOnly": "Excel aur PDF exports owner aur accountant ke liye hain. Owner se pucho.",
   "yourData.pdf": "📄 Customer balance (PDF)",
   "yourData.statementHint": "Ek customer ke liye: customer ko open karein, phir unka statement, aur PDF, Excel ya printable ledger choose karein.",
-  "yourData.title": "Aapka data"
+  "yourData.title": "Aapka data",
+  "home.attention": "Dhyan dein",
+  "home.more": "Aur dekhein",
+  "home.upiPending": "UPI milaan baaki",
+  "home.shortOrders": "Kam stock wale orders",
+  "home.openBeats": "Aaj band karne wale beats",
+  "home.nextShop": "Agli dukaan",
+  "home.unavailable": "Uplabdh nahi",
+  "stock.saleable": "Bechne layak",
+  "stock.physical": "Kul stock",
+  "stock.untracked": "Stock track nahi hota",
+  "stock.lastKnown": "Pichhla stock",
+  "order.pickShop": "Order ke liye dukaan chunein"
 }

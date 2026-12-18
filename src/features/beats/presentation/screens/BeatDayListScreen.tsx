@@ -65,6 +65,17 @@ export function BeatDayListScreen({route, navigation}: AppScreenProps<'BeatDayLi
   const collect = useCollectOnBeat();
   // amount: a promise's still to be paid, to start the payment with.
   const [paying, setPaying] = useState<{beatId: string; retailer: BeatRetailer; amount?: number} | null>(null);
+  const requested = route.params?.collectCustomerId;
+  const opened = React.useRef<string>();
+  React.useEffect(() => {
+    if (!requested || opened.current === requested || !beatId) {return;}
+    const beats: Beat[] | undefined = query.data;
+    const retailer = beats?.find(b => b.id === beatId)?.retailers.find(r => r.customerId === requested);
+    if (retailer) {
+      opened.current = requested;
+      setPaying({beatId, retailer});
+    }
+  }, [beatId, requested, query.data]);
   const today = todayIST();
   const [reminding, setReminding] = useState<DueReminder | null>(null);
   const businessName = useAuthStore(s => s.business?.businessName);

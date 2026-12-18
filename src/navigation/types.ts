@@ -70,7 +70,7 @@ export type AppStackParamList = {
   Team: undefined;
   BeatPlan: undefined;
   /** No beatId = today's beat(s) for the signed-in user. */
-  BeatDayList: {beatId?: string} | undefined;
+  BeatDayList: {beatId?: string; collectCustomerId?: string} | undefined;
   /** No beatId = the first beat the caller may see (staff: their own). */
   BeatLedger: {beatId?: string} | undefined;
   Reconciliation: undefined;
@@ -121,7 +121,7 @@ export type AppStackParamList = {
   KhataDashboard: undefined;
   KhataInsights: undefined;
   /** then: pick a customer for a new bill, or to collect a payment (dashboard's Today's Work). */
-  Customers: {search?: string; then?: 'bill' | 'collect'} | undefined;
+  Customers: {search?: string; then?: 'bill' | 'collect' | 'order'} | undefined;
   /** collect: open with Receive payment showing. */
   CustomerProfile: {customer: Customer; collect?: boolean};
   CustomerForm: {customer?: Customer} | undefined;

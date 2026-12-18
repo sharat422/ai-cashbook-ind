@@ -2,9 +2,10 @@ import {useQueryClient} from '@tanstack/react-query';
 import React, {useState} from 'react';
 import {Alert, View} from 'react-native';
 
+import {TextField} from '@components/form/TextField';
 import {Button, Screen, Text} from '@components/ui';
 import {resolveStockConflict, useStockQueue} from '@features/stock/data/stockQueue';
-import {formatQty} from '@features/stock/domain/qty';
+import {formatQty, isQty} from '@features/stock/domain/qty';
 import {STOCK_KEY} from '@features/stock/presentation/hooks';
 import {useT} from '@/i18n';
 import type {AppScreenProps} from '@navigation/types';
@@ -19,6 +20,7 @@ export function StockConflictScreen({navigation, route}: AppScreenProps<'StockCo
   const t = useT();
   const queryClient = useQueryClient();
   const conflict = useStockQueue(s => s.conflicts.find(c => c.entry.input.clientId === route.params.clientId));
+  const [changes, setChanges] = useState<Record<string, string | null>>({});
   const [busy, setBusy] = useState<'retry' | 'discard' | null>(null);
 
   if (!conflict) {
@@ -36,14 +38,18 @@ export function StockConflictScreen({navigation, route}: AppScreenProps<'StockCo
   const choose = async (choice: 'retry' | 'discard') => {
     setBusy(choice);
     try {
-      await resolveStockConflict(conflict.entry.input.clientId, choice);
-      await queryClient.invalidateQueries({queryKey: [STOCK_KEY]});
+      await resolveStockConflict(conflict.entry.input.clientId, choice, changes);
+      void Promise.all([STOCK_KEY, 'dashboard-attention', 'orders', 'customer-ledger', 'khata-summary']
+        .map(key => queryClient.invalidateQueries({queryKey: [key]})));
       const still = useStockQueue.getState().conflicts.some(c => c.entry.input.clientId === route.params.clientId);
       if (still) {
         if (conflict.entry.op === 'bill') Alert.alert(t('bill.conflictStillTitle'), t('bill.conflictStillMsg'));
         else if (conflict.entry.op === 'order') Alert.alert(t('bill.conflictStillTitle'), t('order.conflictStillMsg'));
         else Alert.alert(t('stock.conflictStillTitle'), t('stock.conflictStillMsg'));
         return;
+      }
+      if (useStockQueue.getState().pending.some(x => x.input.clientId === route.params.clientId)) {
+        Alert.alert(t('sync.pending'));
       }
       navigation.goBack();
     } catch (err) {
@@ -57,6 +63,8 @@ export function StockConflictScreen({navigation, route}: AppScreenProps<'StockCo
   const what = e.op === 'bill' ? t('bill.title') : e.op === 'order' ? t('order.bookTitle')
     : e.op === 'transfer' ? t('stock.action.transfer') : t(`stock.kind.${e.input.kind}`);
   const day = e.op === 'order' ? (e.input.orderedAt ?? '').slice(0, 10) : e.input.date;
+  const lines = e.op === 'bill' || e.op === 'order' ? e.input.lines.filter(l => changes[l.itemId] !== null) : [];
+  const invalid = lines.some(l => !isQty(changes[l.itemId] ?? l.quantity));
   const refused = e.op === 'bill' || e.op === 'order'; // the server's reason, not a stock count
   return (
     <Screen>
@@ -74,6 +82,19 @@ export function StockConflictScreen({navigation, route}: AppScreenProps<'StockCo
           <View testID="conflict-reason" className="mt-4 rounded-xl border border-violet-300 bg-violet-50 p-3">
             <Text variant="caption">{t('bill.conflictReason')}</Text>
             <Text className="text-sm font-semibold">{conflict.reason}</Text>
+            {lines.map(line => {
+              const id = line.itemId;
+              const label = t('bill.qtyFor', {name: e.lineNames?.[id] ?? id});
+              return (
+                <View key={id} className="mt-3">
+                  <Text variant="label">{label}</Text>
+                  <TextField testID={`correct-qty-${id}`} accessibilityLabel={label} keyboardType="decimal-pad" editable={!busy}
+                    value={changes[id] ?? line.quantity} onChangeText={q => setChanges(s => ({...s, [id]: q}))} />
+                  {lines.length > 1 && <Button title={t('bill.removeLine')} variant="ghost" disabled={!!busy}
+                    onPress={() => setChanges(s => ({...s, [id]: null}))} />}
+                </View>
+              );
+            })}
           </View>
         ) : (
         <View className="mt-4 flex-row" style={{gap: 8}}>
@@ -92,7 +113,7 @@ export function StockConflictScreen({navigation, route}: AppScreenProps<'StockCo
         </Text>
 
         <Button testID="stock-conflict-retry" title={t('stock.conflictRetry')} className="mt-6"
-          loading={busy === 'retry'} disabled={busy !== null} onPress={() => choose('retry')} />
+          loading={busy === 'retry'} disabled={busy !== null || invalid} onPress={() => choose('retry')} />
         <Button testID="stock-conflict-discard" title={t('stock.conflictDiscard')} variant="secondary" className="mt-3"
           loading={busy === 'discard'} disabled={busy !== null} onPress={() => choose('discard')} />
       </View>

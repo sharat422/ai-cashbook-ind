@@ -260,8 +260,15 @@ def stock_levels(
     for u in db.scalars(select(ItemUnit).where(ItemUnit.item_id.in_([i.id for i in items]))
                         .order_by(ItemUnit.factor.desc())):
         units.setdefault(u.item_id, []).append(u)
-    return {"items": [_item_dto(i, levels.get(i.id, {}), units.get(i.id)) for i in items],
-            "vans": _vans(db, business)}
+    available = svc.saleable_levels(db, business, [i.id for i in items])
+    rows = []
+    for item in items:
+        row = _item_dto(item, levels.get(item.id, {}), units.get(item.id))
+        here = available.get(item.id, {})
+        row["saleableGodown"] = _q(here.get(svc.GODOWN, svc.ZERO))
+        row["saleableVans"] = {van: _q(q) for (loc, van), q in here.items() if loc == "van"}
+        rows.append(row)
+    return {"items": rows, "vans": _vans(db, business)}
 
 
 class UnitLine(BaseModel):
@@ -418,11 +425,14 @@ def van_stock(
     where = svc.place(db, business, user, role, "van", user_id)
     levels = svc.levels(db, business)
     out = []
-    for item in _stock_items(db, business):
+    items = _stock_items(db, business)
+    available = svc.saleable_levels(db, business, [i.id for i in items])
+    for item in items:
         qty = levels.get(item.id, {}).get(where, svc.ZERO)
         if qty != 0:
             out.append({"id": item.id, "name": item.name, "unit": item.unit,
-                        "salePrice": item.sale_price, "quantity": _q(qty)})
+                        "salePrice": item.sale_price, "quantity": _q(qty),
+                        "saleable": _q(available.get(item.id, {}).get(where, svc.ZERO))})
     return out
 
 

@@ -264,7 +264,13 @@ def order_items(
     from .items import catalogue_page  # the catalogue's own search and paging
 
     page = catalogue_page(db, business, q, "product", offset, limit)
-    page["items"] = [{**i, "purchase_price": 0} for i in page["items"]]
+    # Booking plans across all places. Never expose another driver's van details.
+    ids = [i["id"] for i in page["items"] if i["track_stock"]]
+    available = stock.saleable_levels(db, business, ids)
+    for item in page["items"]:
+        item["purchase_price"] = 0
+        if item["track_stock"]:
+            item["saleable_qty"] = str(sum(available.get(item["id"], {}).values(), ZERO))
     return page
 
 

@@ -10,6 +10,9 @@ import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {useAuthStore} from '@store/auth.store';
 import {StaffHome} from './StaffHome';
 
+let mockDay: {data: unknown[]} = {data: []};
+jest.mock('@features/beats/presentation/hooks', () => ({useDayList: () => mockDay}));
+jest.mock('@features/beats/data/visitQueue', () => ({useVisitQueue: () => []}));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: function MockSafeAreaView({children}: {children: React.ReactNode}) {
     return children;
@@ -36,4 +39,18 @@ test('his own beat and add actions only: no totals, Tally / CA Export, GSTR-1 / 
   });
   expect(navigate.mock.calls.map(([route]) => route)).toEqual(['BeatDayList', 'BeatLedger', 'DailyClose', 'VanStock',
     'AITransaction', 'QuickAdd', 'ReceiptCapture']);
+});
+
+test('collect and order target the next unvisited assigned shop', () => {
+  mockDay = {data: [{id: 'beat', name: 'West', retailers: [
+    {customerId: 'done', todayVisit: {}}, {customerId: 'shop', fullName: 'Market'},
+  ]}]};
+  const navigate = jest.fn();
+  let r!: ReactTestRenderer;
+  act(() => {r = create(<StaffHome navigation={{navigate} as never} />);});
+  for (const testID of ['staff-collect', 'staff-order']) {
+    act(() => r.root.findAllByProps({testID})[0].props.onPress());
+  }
+  expect(navigate).toHaveBeenCalledWith('BeatDayList', {beatId: 'beat', collectCustomerId: 'shop'});
+  expect(navigate).toHaveBeenCalledWith('Bill', {beatId: 'beat', book: true, customer: {id: 'shop', fullName: 'Market'}});
 });

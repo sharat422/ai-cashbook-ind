@@ -17,7 +17,7 @@ export const ITEM_PAGE = 50;
  * (name in any script, or HSN) as you type, and the list loads 50 more as you
  * scroll. The whole catalogue is never loaded onto the phone.
  */
-export function ItemPicker({label, placeholder, excludeIds = [], onPick, testID = 'item-picker', source = 'catalogue'}: {
+export function ItemPicker({label, placeholder, excludeIds = [], onPick, testID = 'item-picker', source = 'catalogue', availability}: {
   label: string;
   placeholder: string;
   /** Already chosen: left out of the list. */
@@ -26,6 +26,7 @@ export function ItemPicker({label, placeholder, excludeIds = [], onPick, testID 
   testID?: string;
   /** 'orders': what a salesman can book (no purchase price), for staff who can't see the catalogue. */
   source?: 'catalogue' | 'orders';
+  availability?: (item: Item) => string;
 }): React.JSX.Element {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -76,10 +77,15 @@ export function ItemPicker({label, placeholder, excludeIds = [], onPick, testID 
                     setOpen(false);
                   }}>
                   <Text className="text-base text-slate-900">{item.name}</Text>
+                  {availability && <Text variant="caption">{availability(item)}</Text>}
                   {item.hsnSac ? <Text variant="caption">HSN {item.hsnSac}</Text> : null}
                 </Pressable>
               )}
-              ListEmptyComponent={pages.isFetching ? null : (
+              ListEmptyComponent={pages.isError || pages.isPaused ? (
+                <Pressable accessibilityRole="button" onPress={() => void pages.refetch()}>
+                  <Text variant="caption">{t('home.unavailable')} · {t('common.retry')}</Text>
+                </Pressable>
+              ) : pages.isFetching ? null : (
                 <Text variant="caption" className="py-4">{search ? t('items.emptySearchTitle') : t('bill.noItems')}</Text>
               )}
               ListFooterComponent={pages.isFetching ? <ActivityIndicator className="py-4" /> : null}

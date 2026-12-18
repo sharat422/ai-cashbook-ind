@@ -186,3 +186,21 @@ test('a queued order the server refuses waits for the owner, with the reason', a
   expect(conflicts.map(c => [c.entry.op, c.entry.input.clientId, c.reason])).toEqual([
     ['order', 'gone', "This customer isn't on that beat."]]);
 });
+
+test('a refused sale stays editable and a corrected offline retry waits for confirmation', async () => {
+  queueStock(bill('correct'));
+  mockOnline = true;
+  mockCreateBill.mockRejectedValueOnce(new ApiError(422, 'Only 1 pcs of Soap in this van.'));
+  await syncPendingStock();
+  await resolveStockConflict('correct', 'retry', {soap: ''});
+  expect(useStockQueue.getState().conflicts[0].entry.input).toEqual(bill('correct').input);
+  mockOnline = false;
+  await resolveStockConflict('correct', 'retry', {soap: '1'});
+  expect(useStockQueue.getState().pending[0].input).toMatchObject({clientId: 'correct', lines: [{quantity: '1'}]});
+  mockOnline = true;
+  mockCreateBill.mockResolvedValue({id: 'srv-1'});
+  await syncPendingStock();
+  expect(mockCreateBill).toHaveBeenLastCalledWith({...bill('correct').input, queued: true,
+    lines: [{itemId: 'soap', quantity: '1'}]});
+  expect(useStockQueue.getState().pending).toHaveLength(0);
+});

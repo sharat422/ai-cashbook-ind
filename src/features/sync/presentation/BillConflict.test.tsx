@@ -34,6 +34,13 @@ test('a bill whose scheme ended offline shows why on the conflict screen', () =>
   });
   expect(textOf(r, 'conflict-reason')).toContain(reason);
   expect(r.root.findAll(n => n.props.testID === 'conflict-queued')).toEqual([]);  // no stock boxes for a bill
+  const qty = () => r.root.findAllByProps({testID: 'correct-qty-soap'})[0];
+  const retry = () => r.root.findAllByProps({testID: 'stock-conflict-retry'})[0];
+  expect(qty().props.value).toBe('20');
+  act(() => qty().props.onChangeText('0'));
+  expect(retry().props.disabled).toBe(true);
+  act(() => qty().props.onChangeText('1'));
+  expect(retry().props.disabled).toBe(false);
   act(() => r.unmount());
 });
 

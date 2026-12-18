@@ -2659,7 +2659,19 @@
     "home.f.godownToVan": "fd522a63a99f",
     "home.f.godownToVanSub": "3417ef3402e9",
     "errors.code.otp_too_many_ip": "de627f260e97",
-    "errors.code.otp_locked": "62cdcb5966db"
+    "errors.code.otp_locked": "62cdcb5966db",
+    "home.attention": "a126722ec044",
+    "home.more": "4bab2d8fe13f",
+    "home.upiPending": "8cd98bcf59f4",
+    "home.shortOrders": "80d7968bda39",
+    "home.openBeats": "c4c3fe781677",
+    "home.nextShop": "90372dadebab",
+    "home.unavailable": "2c9c1f79142d",
+    "stock.saleable": "26d821dbfa0e",
+    "stock.physical": "738a1ef00098",
+    "stock.untracked": "e4b325008b5e",
+    "stock.lastKnown": "b95c8c419e48",
+    "order.pickShop": "02a13a9f7b17"
   },
   "gu": {
     "account.deleteAccount": "5b4180f40b06",
@@ -5321,7 +5333,19 @@
     "home.f.godownToVan": "fd522a63a99f",
     "home.f.godownToVanSub": "3417ef3402e9",
     "errors.code.otp_too_many_ip": "de627f260e97",
-    "errors.code.otp_locked": "62cdcb5966db"
+    "errors.code.otp_locked": "62cdcb5966db",
+    "home.attention": "a126722ec044",
+    "home.more": "4bab2d8fe13f",
+    "home.upiPending": "8cd98bcf59f4",
+    "home.shortOrders": "80d7968bda39",
+    "home.openBeats": "c4c3fe781677",
+    "home.nextShop": "90372dadebab",
+    "home.unavailable": "2c9c1f79142d",
+    "stock.saleable": "26d821dbfa0e",
+    "stock.physical": "738a1ef00098",
+    "stock.untracked": "e4b325008b5e",
+    "stock.lastKnown": "b95c8c419e48",
+    "order.pickShop": "02a13a9f7b17"
   },
   "hi": {
     "account.deleteAccount": "5b4180f40b06",
@@ -7983,7 +8007,19 @@
     "home.f.godownToVan": "fd522a63a99f",
     "home.f.godownToVanSub": "3417ef3402e9",
     "errors.code.otp_too_many_ip": "de627f260e97",
-    "errors.code.otp_locked": "62cdcb5966db"
+    "errors.code.otp_locked": "62cdcb5966db",
+    "home.attention": "a126722ec044",
+    "home.more": "4bab2d8fe13f",
+    "home.upiPending": "8cd98bcf59f4",
+    "home.shortOrders": "80d7968bda39",
+    "home.openBeats": "c4c3fe781677",
+    "home.nextShop": "90372dadebab",
+    "home.unavailable": "2c9c1f79142d",
+    "stock.saleable": "26d821dbfa0e",
+    "stock.physical": "738a1ef00098",
+    "stock.untracked": "e4b325008b5e",
+    "stock.lastKnown": "b95c8c419e48",
+    "order.pickShop": "02a13a9f7b17"
   },
   "hinglish": {
     "account.deleteAccount": "5b4180f40b06",
@@ -10645,7 +10681,19 @@
     "home.f.godownToVan": "fd522a63a99f",
     "home.f.godownToVanSub": "3417ef3402e9",
     "errors.code.otp_too_many_ip": "de627f260e97",
-    "errors.code.otp_locked": "62cdcb5966db"
+    "errors.code.otp_locked": "62cdcb5966db",
+    "home.attention": "a126722ec044",
+    "home.more": "4bab2d8fe13f",
+    "home.upiPending": "8cd98bcf59f4",
+    "home.shortOrders": "80d7968bda39",
+    "home.openBeats": "c4c3fe781677",
+    "home.nextShop": "90372dadebab",
+    "home.unavailable": "2c9c1f79142d",
+    "stock.saleable": "26d821dbfa0e",
+    "stock.physical": "738a1ef00098",
+    "stock.untracked": "e4b325008b5e",
+    "stock.lastKnown": "b95c8c419e48",
+    "order.pickShop": "02a13a9f7b17"
   },
   "kn": {
     "account.deleteAccount": "5b4180f40b06",
@@ -13307,7 +13355,19 @@
     "home.f.godownToVan": "fd522a63a99f",
     "home.f.godownToVanSub": "3417ef3402e9",
     "errors.code.otp_too_many_ip": "de627f260e97",
-    "errors.code.otp_locked": "62cdcb5966db"
+    "errors.code.otp_locked": "62cdcb5966db",
+    "home.attention": "a126722ec044",
+    "home.more": "4bab2d8fe13f",
+    "home.upiPending": "8cd98bcf59f4",
+    "home.shortOrders": "80d7968bda39",
+    "home.openBeats": "c4c3fe781677",
+    "home.nextShop": "90372dadebab",
+    "home.unavailable": "2c9c1f79142d",
+    "stock.saleable": "26d821dbfa0e",
+    "stock.physical": "738a1ef00098",
+    "stock.untracked": "e4b325008b5e",
+    "stock.lastKnown": "b95c8c419e48",
+    "order.pickShop": "02a13a9f7b17"
   },
   "ml": {
     "account.deleteAccount": "5b4180f40b06",
@@ -15969,7 +16029,19 @@
     "home.f.godownToVan": "fd522a63a99f",
     "home.f.godownToVanSub": "3417ef3402e9",
     "errors.code.otp_too_many_ip": "de627f260e97",
-    "errors.code.otp_locked": "62cdcb5966db"
+    "errors.code.otp_locked": "62cdcb5966db",
+    "home.attention": "a126722ec044",
+    "home.more": "4bab2d8fe13f",
+    "home.upiPending": "8cd98bcf59f4",
+    "home.shortOrders": "80d7968bda39",
+    "home.openBeats": "c4c3fe781677",
+    "home.nextShop": "90372dadebab",
+    "home.unavailable": "2c9c1f79142d",
+    "stock.saleable": "26d821dbfa0e",
+    "stock.physical": "738a1ef00098",
+    "stock.untracked": "e4b325008b5e",
+    "stock.lastKnown": "b95c8c419e48",
+    "order.pickShop": "02a13a9f7b17"
   },
   "mr": {
     "account.deleteAccount": "5b4180f40b06",
@@ -18631,7 +18703,19 @@
     "home.f.godownToVan": "fd522a63a99f",
     "home.f.godownToVanSub": "3417ef3402e9",
     "errors.code.otp_too_many_ip": "de627f260e97",
-    "errors.code.otp_locked": "62cdcb5966db"
+    "errors.code.otp_locked": "62cdcb5966db",
+    "home.attention": "a126722ec044",
+    "home.more": "4bab2d8fe13f",
+    "home.upiPending": "8cd98bcf59f4",
+    "home.shortOrders": "80d7968bda39",
+    "home.openBeats": "c4c3fe781677",
+    "home.nextShop": "90372dadebab",
+    "home.unavailable": "2c9c1f79142d",
+    "stock.saleable": "26d821dbfa0e",
+    "stock.physical": "738a1ef00098",
+    "stock.untracked": "e4b325008b5e",
+    "stock.lastKnown": "b95c8c419e48",
+    "order.pickShop": "02a13a9f7b17"
   },
   "pa": {
     "account.deleteAccount": "5b4180f40b06",
@@ -21293,7 +21377,19 @@
     "home.f.godownToVan": "fd522a63a99f",
     "home.f.godownToVanSub": "3417ef3402e9",
     "errors.code.otp_too_many_ip": "de627f260e97",
-    "errors.code.otp_locked": "62cdcb5966db"
+    "errors.code.otp_locked": "62cdcb5966db",
+    "home.attention": "a126722ec044",
+    "home.more": "4bab2d8fe13f",
+    "home.upiPending": "8cd98bcf59f4",
+    "home.shortOrders": "80d7968bda39",
+    "home.openBeats": "c4c3fe781677",
+    "home.nextShop": "90372dadebab",
+    "home.unavailable": "2c9c1f79142d",
+    "stock.saleable": "26d821dbfa0e",
+    "stock.physical": "738a1ef00098",
+    "stock.untracked": "e4b325008b5e",
+    "stock.lastKnown": "b95c8c419e48",
+    "order.pickShop": "02a13a9f7b17"
   },
   "ta": {
     "account.deleteAccount": "5b4180f40b06",
@@ -23955,7 +24051,19 @@
     "home.f.godownToVan": "fd522a63a99f",
     "home.f.godownToVanSub": "3417ef3402e9",
     "errors.code.otp_too_many_ip": "de627f260e97",
-    "errors.code.otp_locked": "62cdcb5966db"
+    "errors.code.otp_locked": "62cdcb5966db",
+    "home.attention": "a126722ec044",
+    "home.more": "4bab2d8fe13f",
+    "home.upiPending": "8cd98bcf59f4",
+    "home.shortOrders": "80d7968bda39",
+    "home.openBeats": "c4c3fe781677",
+    "home.nextShop": "90372dadebab",
+    "home.unavailable": "2c9c1f79142d",
+    "stock.saleable": "26d821dbfa0e",
+    "stock.physical": "738a1ef00098",
+    "stock.untracked": "e4b325008b5e",
+    "stock.lastKnown": "b95c8c419e48",
+    "order.pickShop": "02a13a9f7b17"
   },
   "te": {
     "account.deleteAccount": "5b4180f40b06",
@@ -26617,6 +26725,18 @@
     "home.f.godownToVan": "fd522a63a99f",
     "home.f.godownToVanSub": "3417ef3402e9",
     "errors.code.otp_too_many_ip": "de627f260e97",
-    "errors.code.otp_locked": "62cdcb5966db"
+    "errors.code.otp_locked": "62cdcb5966db",
+    "home.attention": "a126722ec044",
+    "home.more": "4bab2d8fe13f",
+    "home.upiPending": "8cd98bcf59f4",
+    "home.shortOrders": "80d7968bda39",
+    "home.openBeats": "c4c3fe781677",
+    "home.nextShop": "90372dadebab",
+    "home.unavailable": "2c9c1f79142d",
+    "stock.saleable": "26d821dbfa0e",
+    "stock.physical": "738a1ef00098",
+    "stock.untracked": "e4b325008b5e",
+    "stock.lastKnown": "b95c8c419e48",
+    "order.pickShop": "02a13a9f7b17"
   }
 }
