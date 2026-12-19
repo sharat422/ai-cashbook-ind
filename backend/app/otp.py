@@ -177,7 +177,7 @@ def _sm_check(row: OtpChallenge, code: str) -> str:
         raise cannot_check() from exc
     if r.is_success and _field(r, "verified") is True:
         return "ok"
-    if r.status_code in (401, 403) or r.status_code >= 500:  # our key, or their outage: not the user's code
+    if r.status_code in (401, 403, 404) or r.status_code >= 500:  # our key, or their outage: not the user's code
         log.error("StartMessaging /otp/verify refused: %s", _why(r, code))
         raise cannot_check()
     if r.status_code == 429 or _field(r, "attemptsRemaining") == 0 or _DEAD.search(r.text):
@@ -235,6 +235,9 @@ def _mc_send(mobile: str) -> str:
     if not r.is_success or not verification_id:
         log.error("MessageCentral send refused: %s", _why(r, ""))
         raise cannot_send()
+    # VerifyNow codes default to a 60s life (console can raise it to 300s);
+    # log the window it actually gave us, never the code.
+    log.info("MessageCentral OTP sent, code valid for %ss", _field(r, "timeout") or "unknown")
     return str(verification_id)[:80]
 
 
@@ -282,15 +285,23 @@ def request(db: Session, mobile: str, ip: str | None = None) -> OtpChallenge:
         code = _new_code()
         row.provider, row.code_hash = "mock", _hash(row.id, code)
         log.warning("Mock login code for %s: %s (SMS_PROVIDER=mock, no SMS sent)", mobile, code)
-    elif not _live() or settings.sms_provider != "startmessaging":
-        # Fail closed: production with anything but StartMessaging, or a real SMS outside production.
-        log.error("Login code not sent: APP_ENV=%s with SMS_PROVIDER=%s (DEBUG=%s) sends nothing. Real SMS "
-                  "only in production with startmessaging; mock only outside it, with DEBUG on.",
+    elif not _live() or settings.sms_provider not in ("startmessaging", "messagecentral"):
+        # Fail closed: real SMS only in production; mock only outside it, with DEBUG on.
+        log.error("Login code not sent: APP_ENV=%s with SMS_PROVIDER=%s (DEBUG=%s) sends nothing.",
                   settings.app_env, settings.sms_provider, settings.debug)
         raise cannot_send()
+    elif settings.sms_provider == "messagecentral":
+        if not _mc_ready():
+            log.error("SMS_PROVIDER=messagecentral but MessageCentral keys are missing")
+            raise cannot_send()
+        row.provider, row.request_id = "messagecentral", _mc_send(mobile)
     else:
+        code = _new_code()
         try:
-            row.provider, row.request_id = "startmessaging", _sm_send(mobile, _new_code())
+            # We generate the code, so we verify it ourselves from its hash.
+            # StartMessaging only delivers: its /otp/verify 404'd in production.
+            row.provider, row.request_id = "startmessaging", _sm_send(mobile, code)
+            row.code_hash = _hash(row.id, code)
         except AppError as err:
             if err.code != "otp_send_failed" or not _mc_ready():
                 raise
@@ -321,6 +332,8 @@ def verify(db: Session, challenge_id: str, mobile: str, code: str) -> None:
         result = "ok" if _mock_ok() and mine else "wrong"
     elif row.provider == "messagecentral":
         result = _mc_check(row, code)
+    elif row.code_hash:
+        result = "ok" if _same(row.code_hash, _hash(row.id, code)) else "wrong"
     else:
         result = _sm_check(row, code)
     if result == "dead":

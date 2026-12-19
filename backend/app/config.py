@@ -142,7 +142,7 @@ class Settings(BaseSettings):
             raise ValueError("APP_ENV must be 'dev', 'staging' or 'production'")
         if not self.sms_provider:
             self.sms_provider = "startmessaging" if self.app_env == "production" else "mock"
-        if self.sms_provider not in ("mock", "startmessaging"):
+        if self.sms_provider not in ("mock", "startmessaging", "messagecentral"):
             raise ValueError("SMS_PROVIDER must be 'mock' or 'startmessaging'")
         if bool(self.review_login_phone) != bool(self.review_login_code):
             raise ValueError("REVIEW_LOGIN_PHONE and REVIEW_LOGIN_CODE go together: set both or neither")
