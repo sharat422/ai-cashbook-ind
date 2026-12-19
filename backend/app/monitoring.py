@@ -34,6 +34,28 @@ log = logging.getLogger("cashbook.security")
 _sentry_enabled = False
 
 
+_ALERT_KINDS = {"failed-login-spike", "failed-login-targeted", "account-error-spike", "export-volume"}
+
+
+def _safe_event(event, hint):
+    """Allow only SDK routing fields and code locations, never free-form payloads."""
+    hint.pop("attachments", None)
+    clean = {k: event[k] for k in ("event_id", "timestamp", "platform", "environment", "level") if k in event}
+    errors = []
+    for error in event.get("exception", {}).get("values", []):
+        frames = []
+        for frame in error.get("stacktrace", {}).get("frames", []):
+            frames.append({k: frame[k] for k in ("module", "function", "lineno", "in_app") if k in frame})
+        errors.append({"type": error.get("type", "Exception"), "value": "[redacted]",
+                       "stacktrace": {"frames": frames}})
+    if errors:
+        clean["exception"] = {"values": errors}
+    else:
+        message = event.get("message")
+        clean["message"] = message if isinstance(message, str) and message in _ALERT_KINDS else "Server event"
+    return clean
+
+
 def init_sentry() -> None:
     """Initialise Sentry if SENTRY_DSN is set. No-op otherwise (dev/tests)."""
     global _sentry_enabled
@@ -49,6 +71,10 @@ def init_sentry() -> None:
             traces_sample_rate=0.0,
             # Never ship raw request bodies / PII to a third party.
             send_default_pii=False,
+            max_request_body_size="never",
+            include_local_variables=False,
+            max_breadcrumbs=0,
+            before_send=_safe_event,
         )
         _sentry_enabled = True
         log.info("Sentry initialised")
@@ -82,7 +108,7 @@ def _capture_message(message: str, level: str) -> None:
 def alert(kind: str, message: str, level: str = "error", **context) -> None:
     """Raise a security alert through every configured channel."""
     log.error("SECURITY ALERT [%s] %s | %s", kind, message, context or "")
-    _capture_message(f"[{kind}] {message}", level)
+    _capture_message(kind, level)
     _notify_owner(kind, message)
 
 
